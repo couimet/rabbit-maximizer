@@ -212,16 +212,6 @@ describe('parseConfig', () => {
     expect(result.value.REPO_FILTER).toStrictEqual([{ pattern: 'couimet/*', scope: 'user' }]);
   });
 
-  it('falls back to empty array when REPO_FILTER JSON is not a string array', () => {
-    const result = parseConfig(env(BASE, { REPO_FILTER: '[1,2,3]' }));
-
-    expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
-      message: 'Config validation failed',
-      functionName: 'parseConfig',
-      details: { issues: ['REPO_FILTER: REPO_FILTER must have at least one entry'] },
-    });
-  });
-
   it('parses CODERABBIT_REFUSAL_PHRASES as a JSON array of strings', () => {
     const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '["seat is missing","not allowed"]' }));
 
@@ -244,8 +234,8 @@ describe('parseConfig', () => {
     });
   });
 
-  it('fails when CODERABBIT_REFUSAL_PHRASES JSON is not a string array', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '[1,2,3]' }));
+  it('fails when CODERABBIT_REFUSAL_PHRASES is a bracket value that compiles as a regular expression', () => {
+    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '[without an assigned CodeRabbit review seat]' }));
 
     expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
       message: 'Config validation failed',
@@ -254,10 +244,51 @@ describe('parseConfig', () => {
     });
   });
 
-  it('treats a bare phrase that happens to parse as a JSON scalar as a single-entry list', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '42' }));
+  it('parses IGNORE_AUTHORS as a JSON array of strings', () => {
+    const result = parseConfig(env(BASE, { IGNORE_AUTHORS: '["renovate","^dependabot"]' }));
 
-    expect(result.value.CODERABBIT_REFUSAL_PHRASES).toStrictEqual(['42']);
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual(['renovate', '^dependabot']);
+  });
+
+  it('parses a bare IGNORE_AUTHORS pattern into a single-entry list', () => {
+    const result = parseConfig(env(BASE, { IGNORE_AUTHORS: 'renovate' }));
+
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual(['renovate']);
+  });
+
+  it('parses a bare IGNORE_TITLES pattern that begins with a character class into a single-entry list', () => {
+    const result = parseConfig(env(BASE, { IGNORE_TITLES: '[A-Z]' }));
+
+    expect(result.value.IGNORE_TITLES).toStrictEqual(['[A-Z]']);
+  });
+
+  it('treats a malformed JSON IGNORE_AUTHORS value as no rules rather than a bare pattern', () => {
+    const result = parseConfig(env(BASE, { IGNORE_AUTHORS: '["renovate"' }));
+
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual([]);
+  });
+
+  it('fails when an IGNORE_AUTHORS entry does not compile as a regular expression', () => {
+    const result = parseConfig(env(BASE, { IGNORE_AUTHORS: '(unclosed' }));
+
+    expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
+      message: 'Config validation failed',
+      functionName: 'parseConfig',
+      details: { issues: ['IGNORE_AUTHORS.0: IGNORE_AUTHORS entry is not a valid regular expression: (unclosed'] },
+    });
+  });
+
+  it('parses IGNORE_TITLES as a JSON array of strings', () => {
+    const result = parseConfig(env(BASE, { IGNORE_TITLES: '["^release:","WIP"]' }));
+
+    expect(result.value.IGNORE_TITLES).toStrictEqual(['^release:', 'WIP']);
+  });
+
+  it('applies an empty list when IGNORE_AUTHORS and IGNORE_TITLES are absent', () => {
+    const result = parseConfig(BASE);
+
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual([]);
+    expect(result.value.IGNORE_TITLES).toStrictEqual([]);
   });
 
   it('succeeds with webhook mode and both webhook vars set', () => {
