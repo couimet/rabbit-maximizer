@@ -103,7 +103,7 @@ CodeRabbit stamps each comment with a Run ID that changes on every run. The maxi
 
 The operator can leave pull requests out of monitoring with two rule lists: `IGNORE_AUTHORS` matches the PR author's login, and `IGNORE_TITLES` matches the PR title. Each entry is an unanchored regular expression, so a rule matches anywhere in the value. Author rules are tested before title rules, and the first match wins.
 
-The rules are re-matched at every detection against the pull request's current row, and nothing is stored on that row. A removed rule therefore brings the PR back with no cleanup, and a retitle stops a title rule from matching on the next detection.
+The rules are re-matched at every detection against the pull request's current row, and the rules store nothing on that row. A removed rule therefore lets a later comment reopen the item with no cleanup, and a retitle stops a title rule from matching on the next detection. Two cases differ. An ignored comment that is also a permanent refusal still marks the PR refused, and only the dashboard re-queue clears that mark (BR-7-5). An ignored comment that carries a review verdict records that review, so the PR does not look unreviewed after the operator removes the rule.
 
 ## 3. Enqueue
 
@@ -125,9 +125,11 @@ When an ignore rule matches the PR's author login or current title (BR-2-7), the
 
 A comment that is also a permanent refusal still records the PR's refusal mark before the exclusion returns. The item resolves as `excluded`, but the mark keeps the PR out of the deleted-comment recovery path (BR-5-5) after the operator removes the rule.
 
+A comment that carries a review verdict records that review before the exclusion returns, so the PR does not look unreviewed once the operator removes the rule.
+
 The exclusion records one event naming the matched field and the pattern, so the dashboard can show why a PR was left out. A match on a PR that holds no active item records nothing and logs only.
 
-Removing the rule does not restore the item by itself. The comment can reopen the item through the enqueue path once it changes (BR-3-4), and the startup ignore-rule sweep resolves items whose rule arrived after they were enqueued (BR-6-3).
+Removing the rule does not restore the item by itself. The comment can reopen the item through the enqueue path once it changes (BR-3-4), the startup ignore-rule sweep resolves items whose rule arrived after they were enqueued (BR-6-3), and the dashboard re-queue returns an excluded item to pending (BR-7-5).
 
 <a id="br-3-3"></a>
 
@@ -360,17 +362,17 @@ The dashboard can resolve any item as `manual_review` — a human attests the re
 
 <a id="br-7-5"></a>
 
-### Re-queue a permanently-refused item
+### Re-queue a permanently-refused or excluded item
 
-The dashboard can return a `permanently_refused` item to `pending`. This is the only way such an item leaves its resolution. The operator uses it after clearing the refusal cause, such as assigning the CodeRabbit review seat to the bot.
+The dashboard can return an item resolved as `permanently_refused` or `excluded` to `pending`. For a permanently-refused item, this is the only way it leaves its resolution. The operator uses it after clearing the refusal cause, such as assigning the CodeRabbit review seat to the bot. For an excluded item, the operator uses it after the ignore rule no longer applies, when the enqueue path will not reopen the item by itself.
 
-| Item state                          | Re-queue outcome                                                                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolved` as `permanently_refused` | Returned to `pending`: resolution and resolved time cleared, attempt budget reset, the PR's refusal mark cleared, and the queue-order row restored |
-| Any other resolution or status      | Rejected as a conflict                                                                                                                             |
-| Unknown UUID                        | Rejected as not found                                                                                                                              |
+| Item state                                        | Re-queue outcome                                                                                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolved` as `permanently_refused` or `excluded` | Returned to `pending`: resolution and resolved time cleared, attempt budget reset, the PR's refusal mark cleared, and the queue-order row restored |
+| Any other resolution or status                    | Rejected as a conflict                                                                                                                             |
+| Unknown UUID                                      | Rejected as not found                                                                                                                              |
 
-The re-queue posts nothing. The item waits for the scheduler like any other `pending` item, so every gate still applies. If CodeRabbit refuses again, the item resolves as `permanently_refused` a second time.
+The re-queue posts nothing. The item waits for the scheduler like any other `pending` item, so every gate still applies. If CodeRabbit refuses again, the item resolves as `permanently_refused` a second time. An item that still matches an ignore rule resolves as `excluded` again on the next detection.
 
 The attempt budget resets because the cap is what ends retries: an item already at `MAX_RETRIGGER_ATTEMPTS` would resolve as `failed` on its first trigger after the re-queue.
 

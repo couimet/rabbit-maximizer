@@ -385,6 +385,16 @@ describe('ActivityList', () => {
       expect(screen.queryByTitle('Mark as resolved')).not.toBeInTheDocument();
     });
 
+    it('shows the re-queue control on an item resolved as excluded', async () => {
+      const item = makeItem({ status: 'resolved', resolution: 'excluded' });
+      mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText('Excluded by ignore rule')).toBeInTheDocument());
+      expect(screen.getByLabelText('Re-queue PR')).toBeInTheDocument();
+      expect(screen.queryByTitle('Mark as resolved')).not.toBeInTheDocument();
+    });
+
     it('omits the re-queue control when the item resolved any other way', async () => {
       const item = makeItem({ status: 'resolved', resolution: 'review_completed' });
       mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
@@ -404,7 +414,7 @@ describe('ActivityList', () => {
 
       expect(
         screen.getByText(
-          'Re-queue this permanently-refused PR? Re-queue only after the refusal cause is cleared; the scheduler requests another review on a later tick.',
+          'Re-queue this PR? Re-queue only after the refusal cause or the ignore rule is cleared; the scheduler requests another review on a later tick.',
         ),
       ).toBeInTheDocument();
 

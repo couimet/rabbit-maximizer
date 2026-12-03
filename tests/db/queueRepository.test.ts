@@ -3087,7 +3087,38 @@ describe('QueueRepository', () => {
       expect(result).toStrictEqual(mapper.fromReviewQueue(updatedRow));
       expect(logger.info).toHaveBeenCalledWith(
         { fn: 'QueueRepository.requeueByUuid', uuid: row.uuid, id: row.id },
-        'Re-queued a permanently-refused item as pending',
+        'Re-queued a permanently-refused or excluded item as pending',
+      );
+    });
+
+    it('returns an excluded item to pending with a fresh attempt budget', async () => {
+      const row = generateReviewQueueHydrationData({ status: QueueStatus.resolved, resolution: Resolution.Excluded });
+      const updatedRow = { ...row, status: QueueStatus.pending, resolution: null, resolved_at: null, attempts: 0 };
+      const { prisma, reviewQueue } = createMockPrismaClient({
+        reviewQueue: { findUnique: createResolvedMock(row), update: createResolvedMock(updatedRow) },
+        queueOrder: { findUnique: createResolvedMock({ queue_item_id: row.id }) },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const result = await sut.requeueByUuid(row.uuid, prisma as unknown as Prisma.TransactionClient);
+
+      expect(reviewQueue.update).toHaveBeenCalledWith({
+        where: { id: row.id },
+        data: {
+          status: 'pending',
+          resolution: null,
+          resolved_at: null,
+          attempts: 0,
+          cooldown_until: null,
+          last_skipped_at: null,
+          last_skip_reason: null,
+          retrigger_skip_count: 0,
+        },
+      });
+      expect(result).toStrictEqual(mapper.fromReviewQueue(updatedRow));
+      expect(logger.info).toHaveBeenCalledWith(
+        { fn: 'QueueRepository.requeueByUuid', uuid: row.uuid, id: row.id },
+        'Re-queued a permanently-refused or excluded item as pending',
       );
     });
 
@@ -3107,7 +3138,7 @@ describe('QueueRepository', () => {
       expect(result).toStrictEqual(mapper.fromReviewQueue(updatedRow));
       expect(logger.info).toHaveBeenCalledWith(
         { fn: 'QueueRepository.requeueByUuid', uuid: row.uuid, id: row.id },
-        'Re-queued a permanently-refused item as pending',
+        'Re-queued a permanently-refused or excluded item as pending',
       );
     });
 
@@ -3123,14 +3154,27 @@ describe('QueueRepository', () => {
       });
     });
 
-    it('throws RabbitMaximizerError when the item is not resolved as a permanent refusal', async () => {
+    it('throws RabbitMaximizerError when the resolved item holds no resolution', async () => {
+      const uuid = getUuid();
+      const row = generateReviewQueueHydrationData({ uuid, status: QueueStatus.resolved, resolution: null });
+      const { prisma } = createMockPrismaClient({ reviewQueue: { findUnique: createResolvedMock(row) } });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      await expect(sut.requeueByUuid(uuid, prisma as unknown as Prisma.TransactionClient)).rejects.toBeDetailedError('QUEUE_ITEM_NOT_REQUEUEABLE', {
+        message: `Queue item ${uuid} is not resolved as a permanently-refused or excluded review`,
+        functionName: 'QueueRepository.requeueByUuid',
+        details: { uuid, status: 'resolved', resolution: null },
+      });
+    });
+
+    it('throws RabbitMaximizerError when the item is not resolved as a requeueable resolution', async () => {
       const uuid = getUuid();
       const row = generateReviewQueueHydrationData({ uuid, status: QueueStatus.resolved, resolution: Resolution.ReviewCompleted });
       const { prisma } = createMockPrismaClient({ reviewQueue: { findUnique: createResolvedMock(row) } });
       const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
 
-      await expect(sut.requeueByUuid(uuid, prisma as unknown as Prisma.TransactionClient)).rejects.toBeDetailedError('QUEUE_ITEM_NOT_PERMANENTLY_REFUSED', {
-        message: `Queue item ${uuid} is not resolved as a permanently-refused review`,
+      await expect(sut.requeueByUuid(uuid, prisma as unknown as Prisma.TransactionClient)).rejects.toBeDetailedError('QUEUE_ITEM_NOT_REQUEUEABLE', {
+        message: `Queue item ${uuid} is not resolved as a permanently-refused or excluded review`,
         functionName: 'QueueRepository.requeueByUuid',
         details: { uuid, status: 'resolved', resolution: 'review_completed' },
       });

@@ -397,6 +397,25 @@ describe('EnqueueService', () => {
         expect(queue.enqueue).toHaveBeenCalled();
       });
 
+      it('records the verdict on the pull request yet resolves as excluded', async () => {
+        withAuthorRule();
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({
+          body: 'No actionable comments were generated in the recent review.',
+        });
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: IGNORE_AUTHOR, title: getUniqueString() });
+        queue.markResolvedByPullRequestId.mockResolvedValue(1);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(pullRequests.recordReview).toHaveBeenCalledWith(pullRequestId, comment.url, 'review_approved', undefined, tx);
+        expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
+        expect(probe.verdictResolved).not.toHaveBeenCalled();
+        expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: IGNORE_AUTHOR });
+        expect(queue.enqueue).not.toHaveBeenCalled();
+      });
+
       it('records the permanent refusal yet resolves as excluded when a comment is both excluded and refused', async () => {
         withAuthorRule();
         const svc = createService();
@@ -408,6 +427,7 @@ describe('EnqueueService', () => {
         await svc.handle(comment, pullRequestId);
 
         expect(pullRequests.setPermanentRefusalAt).toHaveBeenCalledWith(pullRequestId, tx);
+        expect(pullRequests.recordReview).not.toHaveBeenCalled();
         expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
         expect(probe.refused).not.toHaveBeenCalled();
         expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: IGNORE_AUTHOR });

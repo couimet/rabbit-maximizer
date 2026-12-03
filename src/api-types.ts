@@ -157,7 +157,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Returns a permanently-refused item to the pending queue, so the scheduler triggers the PR again after an operator clears the refusal cause. */
+    /** @description Returns an item resolved as permanently_refused or excluded to the pending queue, so the scheduler triggers the PR again after an operator clears the refusal cause or ignore rule. */
     post: operations['requeue'];
     delete?: never;
     options?: never;

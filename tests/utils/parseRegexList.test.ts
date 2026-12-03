@@ -18,8 +18,12 @@ describe('parseRegexList', () => {
     expect(parseRegexList(`["^release:", "${pattern}"]`)).toStrictEqual(['^release:', pattern]);
   });
 
-  it('treats a JSON array that holds a non-string as no patterns', () => {
-    expect(parseRegexList('[1,2,3]')).toStrictEqual([]);
+  it('keeps a numeric array that also compiles as a character class', () => {
+    expect(parseRegexList('[1,2,3]')).toStrictEqual(['[1,2,3]']);
+  });
+
+  it('keeps a single numeric character class', () => {
+    expect(parseRegexList('[123]')).toStrictEqual(['[123]']);
   });
 
   it('treats a bare pattern that parses as a JSON scalar as a single-entry list', () => {

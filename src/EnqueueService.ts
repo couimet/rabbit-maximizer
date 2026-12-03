@@ -88,9 +88,13 @@ export class EnqueueService {
 
       if (ignoreMatch !== undefined) {
         // The exclusion resolves the item, but the refusal mark must still land or
-        // stale recovery re-queues the PR once the rule is removed.
+        // stale recovery re-queues the PR once the rule is removed. A verdict must
+        // land the same way, or recovery cannot tell that CodeRabbit reviewed it.
         if (classification === CodeRabbitCommentType.review_refused) {
           await this.pullRequests.setPermanentRefusalAt(pullRequestId, tx);
+        }
+        if (isReviewVerdictState(classification)) {
+          await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
         }
         const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
         if (changed > 0) {
