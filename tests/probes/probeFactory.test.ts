@@ -1,9 +1,10 @@
 import { EventRepository, type PullRequestRepository, type QueueRepository } from '../../src/db/index.js';
-import { CommentDetectionMethod } from '../../src/domain.js';
+import { CommentDetectionMethod, IgnoreRuleField } from '../../src/domain.js';
 import {
   DetectedProbe,
   DirectCommentCheckProbe,
   EnqueueProbe,
+  ExclusionSweeperProbe,
   MarkQueueItemReviewedProbe,
   ProbeFactory,
   PrScannerProbe,
@@ -27,6 +28,7 @@ import { Container } from 'inversify';
 const BASE_BACKOFF_MS = 60_000;
 const MAX_BACKOFF_MS = 3_600_000;
 const MAX_RETRIGGER_ATTEMPTS = 10;
+const MATCHED_PATTERN = '^\\[WIP\\]';
 
 describe('ProbeFactory', () => {
   const makeMocks = () => {
@@ -119,21 +121,66 @@ describe('ProbeFactory', () => {
     const probe = factory.createRefusalSweeperProbe();
     expect(probe).toBeInstanceOf(RefusalSweeperProbe);
 
-    probe.sweepStarted(3);
+    const ref = generateReviewRef();
+    const sweepCount = getUniqueInt();
+    const checkedCount = getUniqueInt();
+    const refusedCount = getUniqueInt();
+
+    probe.sweepStarted(sweepCount);
     expect(logger.info).toHaveBeenCalledWith(
-      { fn: 'RefusalSweeperProbe.sweepStarted', count: 3 },
+      { fn: 'RefusalSweeperProbe.sweepStarted', count: sweepCount },
       'Sweeping active queue items for permanent CodeRabbit refusals',
     );
 
     const sweepError = new Error('sweep failed');
-    probe.itemFailed('org/repo', 7, 123, sweepError);
+    probe.itemFailed(ref.repoFullName, ref.prNumber, ref.commentId, sweepError);
     expect(logger.warn).toHaveBeenCalledWith(
-      { fn: 'RefusalSweeperProbe.itemFailed', repo: 'org/repo', pr: 7, sourceCommentId: 123, error: sweepError },
+      { fn: 'RefusalSweeperProbe.itemFailed', repo: ref.repoFullName, pr: ref.prNumber, sourceCommentId: ref.commentId, error: sweepError },
       'Failed to sweep one queue item; skipping it and continuing',
     );
 
-    probe.completed(5, 2);
-    expect(logger.info).toHaveBeenCalledWith({ fn: 'RefusalSweeperProbe.completed', checked: 5, refused: 2 }, 'Permanent refusal sweep completed');
+    probe.completed(checkedCount, refusedCount);
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'RefusalSweeperProbe.completed', checked: checkedCount, refused: refusedCount },
+      'Permanent refusal sweep completed',
+    );
+  });
+
+  it('creates an ExclusionSweeperProbe wired to the factory logger', () => {
+    const { eventRepository, logger } = makeMocks();
+    const factory = new ProbeFactory(eventRepository, logger);
+    const probe = factory.createExclusionSweeperProbe();
+    expect(probe).toBeInstanceOf(ExclusionSweeperProbe);
+
+    const ref = generateReviewRef();
+    const pullRequestId = getUniqueInt();
+    const sweepCount = getUniqueInt();
+    const checkedCount = getUniqueInt();
+    const excludedCount = getUniqueInt();
+
+    probe.sweepStarted(sweepCount);
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'ExclusionSweeperProbe.sweepStarted', count: sweepCount },
+      'Sweeping active queue items for ignore-rule matches',
+    );
+    probe.excluded(ref.repoFullName, ref.prNumber, pullRequestId, { field: IgnoreRuleField.title, pattern: MATCHED_PATTERN });
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'ExclusionSweeperProbe.excluded', repo: ref.repoFullName, pr: ref.prNumber, pullRequestId, matchedField: 'title', matchedPattern: MATCHED_PATTERN },
+      'Excluded a queue item at boot because its pull request matched an ignore rule',
+    );
+
+    const sweepError = new Error('sweep failed');
+    probe.itemFailed(ref.repoFullName, ref.prNumber, pullRequestId, sweepError);
+    expect(logger.warn).toHaveBeenCalledWith(
+      { fn: 'ExclusionSweeperProbe.itemFailed', repo: ref.repoFullName, pr: ref.prNumber, pullRequestId, error: sweepError },
+      'Failed to sweep one queue item; skipping it and continuing',
+    );
+
+    probe.completed(checkedCount, excludedCount);
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'ExclusionSweeperProbe.completed', checked: checkedCount, excluded: excludedCount },
+      'Ignore-rule sweep completed',
+    );
   });
 
   describe('container binding', () => {
