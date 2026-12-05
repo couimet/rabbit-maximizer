@@ -11,7 +11,15 @@ const DEFAULT_REVIEW_DETECTION_LOOKBACK_SEC = 7200;
 const DEFAULT_MAX_RETRIGGER_AGE_SEC = 259200;
 const DEFAULT_MAX_PR_STATE_FETCHES_PER_TICK = 5;
 const ACCOUNT_COOLDOWN_SEC = 3600;
-const DEFAULT_CODERABBIT_REFUSAL_PHRASES = ['without an assigned CodeRabbit review seat'];
+const DEFAULT_CODERABBIT_PHRASES_ACKNOWLEDGEMENT = ['auto-generated reply by CodeRabbit'];
+const DEFAULT_CODERABBIT_PHRASES_APPROVAL = ['No actionable comments were generated in the recent review.'];
+const DEFAULT_CODERABBIT_PHRASES_CHANGES_SUGGESTED = ['Actionable comments posted:'];
+const DEFAULT_CODERABBIT_PHRASES_PAUSE = ['review paused by coderabbit.ai'];
+const DEFAULT_CODERABBIT_PHRASES_RATE_LIMIT = ['rate limited by coderabbit.ai'];
+const DEFAULT_CODERABBIT_PHRASES_REFUSAL = ['without an assigned CodeRabbit review seat'];
+const DEFAULT_CODERABBIT_PHRASES_SKIP = ['skip review by coderabbit.ai'];
+const DEFAULT_CODERABBIT_PHRASES_WALKTHROUGH = ['review_stack_entry_start'];
+const DEFAULT_HEAD_DRIFT_GRACE_SEC = 900;
 
 describe('ConfigSchema', () => {
   let githubPat: string;
@@ -25,10 +33,18 @@ describe('ConfigSchema', () => {
     tunnelUrl = `https://${getRandomString({ charset: 'alpha', length: 8 })}.com`;
     BASE = {
       CODERABBIT_ACCOUNT_COOLDOWN_SEC: ACCOUNT_COOLDOWN_SEC,
-      CODERABBIT_REFUSAL_PHRASES: DEFAULT_CODERABBIT_REFUSAL_PHRASES,
+      CODERABBIT_PHRASES_ACKNOWLEDGEMENT: DEFAULT_CODERABBIT_PHRASES_ACKNOWLEDGEMENT,
+      CODERABBIT_PHRASES_APPROVAL: DEFAULT_CODERABBIT_PHRASES_APPROVAL,
+      CODERABBIT_PHRASES_CHANGES_SUGGESTED: DEFAULT_CODERABBIT_PHRASES_CHANGES_SUGGESTED,
+      CODERABBIT_PHRASES_PAUSE: DEFAULT_CODERABBIT_PHRASES_PAUSE,
+      CODERABBIT_PHRASES_RATE_LIMIT: DEFAULT_CODERABBIT_PHRASES_RATE_LIMIT,
+      CODERABBIT_PHRASES_REFUSAL: DEFAULT_CODERABBIT_PHRASES_REFUSAL,
+      CODERABBIT_PHRASES_SKIP: DEFAULT_CODERABBIT_PHRASES_SKIP,
+      CODERABBIT_PHRASES_WALKTHROUGH: DEFAULT_CODERABBIT_PHRASES_WALKTHROUGH,
       DETECTION_MODE: 'poll' as const,
       GITHUB_API_TIMEOUT_SEC: 10,
       GITHUB_PAT: githubPat,
+      HEAD_DRIFT_GRACE_SEC: DEFAULT_HEAD_DRIFT_GRACE_SEC,
       IGNORE_AUTHORS: [],
       IGNORE_TITLES: [],
       PAUSE_NOTIFICATION_INITIAL_DELAY_SEC: DEFAULT_PAUSE_NOTIFICATION_INITIAL_DELAY_SEC,
@@ -214,12 +230,58 @@ describe('ConfigSchema', () => {
     }
   });
 
-  it('applies default CODERABBIT_REFUSAL_PHRASES when missing', () => {
-    const { CODERABBIT_REFUSAL_PHRASES: _, ...rest } = BASE;
+  it('applies default CODERABBIT_PHRASES_REFUSAL when missing', () => {
+    const { CODERABBIT_PHRASES_REFUSAL: _, ...rest } = BASE;
     const result = ConfigSchema.safeParse(rest);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.CODERABBIT_REFUSAL_PHRASES).toStrictEqual(DEFAULT_CODERABBIT_REFUSAL_PHRASES);
+      expect(result.data.CODERABBIT_PHRASES_REFUSAL).toStrictEqual(DEFAULT_CODERABBIT_PHRASES_REFUSAL);
+    }
+  });
+
+  it('applies the shipped CodeRabbit phrase defaults when every phrase key is missing', () => {
+    const {
+      CODERABBIT_PHRASES_ACKNOWLEDGEMENT: _acknowledgement,
+      CODERABBIT_PHRASES_APPROVAL: _approval,
+      CODERABBIT_PHRASES_CHANGES_SUGGESTED: _changesSuggested,
+      CODERABBIT_PHRASES_PAUSE: _pause,
+      CODERABBIT_PHRASES_RATE_LIMIT: _rateLimit,
+      CODERABBIT_PHRASES_REFUSAL: _refusal,
+      CODERABBIT_PHRASES_SKIP: _skip,
+      CODERABBIT_PHRASES_WALKTHROUGH: _walkthrough,
+      ...rest
+    } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect({
+        acknowledgement: result.data.CODERABBIT_PHRASES_ACKNOWLEDGEMENT,
+        approval: result.data.CODERABBIT_PHRASES_APPROVAL,
+        changesSuggested: result.data.CODERABBIT_PHRASES_CHANGES_SUGGESTED,
+        pause: result.data.CODERABBIT_PHRASES_PAUSE,
+        rateLimit: result.data.CODERABBIT_PHRASES_RATE_LIMIT,
+        refusal: result.data.CODERABBIT_PHRASES_REFUSAL,
+        skip: result.data.CODERABBIT_PHRASES_SKIP,
+        walkthrough: result.data.CODERABBIT_PHRASES_WALKTHROUGH,
+      }).toStrictEqual({
+        acknowledgement: ['auto-generated reply by CodeRabbit'],
+        approval: ['No actionable comments were generated in the recent review.'],
+        changesSuggested: ['Actionable comments posted:'],
+        pause: ['review paused by coderabbit.ai'],
+        rateLimit: ['rate limited by coderabbit.ai'],
+        refusal: ['without an assigned CodeRabbit review seat'],
+        skip: ['skip review by coderabbit.ai'],
+        walkthrough: ['review_stack_entry_start'],
+      });
+    }
+  });
+
+  it('applies the default HEAD_DRIFT_GRACE_SEC when missing', () => {
+    const { HEAD_DRIFT_GRACE_SEC: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.HEAD_DRIFT_GRACE_SEC).toBe(900);
     }
   });
 
@@ -290,19 +352,19 @@ describe('ConfigSchema', () => {
     ).toBe(false);
   });
 
-  it('rejects an empty CODERABBIT_REFUSAL_PHRASES array', () => {
-    const result = ConfigSchema.safeParse({ ...BASE, CODERABBIT_REFUSAL_PHRASES: [] });
+  it('rejects an empty CODERABBIT_PHRASES_REFUSAL array', () => {
+    const result = ConfigSchema.safeParse({ ...BASE, CODERABBIT_PHRASES_REFUSAL: [] });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some((i) => i.path.includes('CODERABBIT_REFUSAL_PHRASES'))).toBe(true);
+      expect(result.error.issues.some((i) => i.path.includes('CODERABBIT_PHRASES_REFUSAL'))).toBe(true);
     }
   });
 
-  it('rejects a CODERABBIT_REFUSAL_PHRASES entry that is an empty string', () => {
-    const result = ConfigSchema.safeParse({ ...BASE, CODERABBIT_REFUSAL_PHRASES: [''] });
+  it('rejects a CODERABBIT_PHRASES_REFUSAL entry that is an empty string', () => {
+    const result = ConfigSchema.safeParse({ ...BASE, CODERABBIT_PHRASES_REFUSAL: [''] });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some((i) => i.path.includes('CODERABBIT_REFUSAL_PHRASES'))).toBe(true);
+      expect(result.error.issues.some((i) => i.path.includes('CODERABBIT_PHRASES_REFUSAL'))).toBe(true);
     }
   });
 

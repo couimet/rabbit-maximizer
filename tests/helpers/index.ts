@@ -1,6 +1,7 @@
 export { apiJson } from './apiJson.js';
 export { createCoderabbitCommentClassifier } from './CoderabbitClassifierTestSupport.js';
 export { generateCoderabbitCommentCreationData, generateCoderabbitCommentHydrationData } from './CoderabbitCommentTestSupport.js';
+export { createCoderabbitMarkers } from './CoderabbitMarkersTestSupport.js';
 export { generateConfigData } from './ConfigTestSupport.js';
 export { createMockActivityListMapper } from './createMockActivityListMapper.js';
 export { createMockCoderabbitCommentRepo } from './createMockCoderabbitCommentRepo.js';
