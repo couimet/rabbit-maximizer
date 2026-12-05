@@ -63,6 +63,8 @@ export class EnqueueService {
       url: comment.url,
       comment_type: classification,
       body: comment.body,
+      matched_phrase: matchedPhrase,
+      matched_offset: matchedOffset,
       gh_created_at: new Date(comment.createdAt),
       gh_updated_at: new Date(comment.updatedAt),
       coderabbit_run_id: coderabbitRunId ?? null,
