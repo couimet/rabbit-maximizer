@@ -212,35 +212,35 @@ describe('parseConfig', () => {
     expect(result.value.REPO_FILTER).toStrictEqual([{ pattern: 'couimet/*', scope: 'user' }]);
   });
 
-  it('parses CODERABBIT_REFUSAL_PHRASES as a JSON array of strings', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '["seat is missing","not allowed"]' }));
+  it('parses CODERABBIT_PHRASES_REFUSAL as a JSON array of strings', () => {
+    const result = parseConfig(env(BASE, { CODERABBIT_PHRASES_REFUSAL: '["seat is missing","not allowed"]' }));
 
-    expect(result.value.CODERABBIT_REFUSAL_PHRASES).toStrictEqual(['seat is missing', 'not allowed']);
+    expect(result.value.CODERABBIT_PHRASES_REFUSAL).toStrictEqual(['seat is missing', 'not allowed']);
   });
 
-  it('parses a bare CODERABBIT_REFUSAL_PHRASES phrase into a single-entry list', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: 'seat is missing' }));
+  it('parses a bare CODERABBIT_PHRASES_REFUSAL phrase into a single-entry list', () => {
+    const result = parseConfig(env(BASE, { CODERABBIT_PHRASES_REFUSAL: 'seat is missing' }));
 
-    expect(result.value.CODERABBIT_REFUSAL_PHRASES).toStrictEqual(['seat is missing']);
+    expect(result.value.CODERABBIT_PHRASES_REFUSAL).toStrictEqual(['seat is missing']);
   });
 
-  it('fails when CODERABBIT_REFUSAL_PHRASES is a malformed JSON array rather than treating it as a bare phrase', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '["seat is missing"' }));
+  it('fails when CODERABBIT_PHRASES_REFUSAL is a malformed JSON array rather than treating it as a bare phrase', () => {
+    const result = parseConfig(env(BASE, { CODERABBIT_PHRASES_REFUSAL: '["seat is missing"' }));
 
     expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
       message: 'Config validation failed',
       functionName: 'parseConfig',
-      details: { issues: ['CODERABBIT_REFUSAL_PHRASES: CODERABBIT_REFUSAL_PHRASES must have at least one entry'] },
+      details: { issues: ['CODERABBIT_PHRASES_REFUSAL: CODERABBIT_PHRASES_REFUSAL must have at least one entry'] },
     });
   });
 
-  it('fails when CODERABBIT_REFUSAL_PHRASES is a bracket value that compiles as a regular expression', () => {
-    const result = parseConfig(env(BASE, { CODERABBIT_REFUSAL_PHRASES: '[without an assigned CodeRabbit review seat]' }));
+  it('fails when CODERABBIT_PHRASES_REFUSAL is a bracket value that compiles as a regular expression', () => {
+    const result = parseConfig(env(BASE, { CODERABBIT_PHRASES_REFUSAL: '[without an assigned CodeRabbit review seat]' }));
 
     expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
       message: 'Config validation failed',
       functionName: 'parseConfig',
-      details: { issues: ['CODERABBIT_REFUSAL_PHRASES: CODERABBIT_REFUSAL_PHRASES must have at least one entry'] },
+      details: { issues: ['CODERABBIT_PHRASES_REFUSAL: CODERABBIT_PHRASES_REFUSAL must have at least one entry'] },
     });
   });
 

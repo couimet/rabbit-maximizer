@@ -53,6 +53,7 @@ export type { FormatRelativeTimeGranularity } from './FormatRelativeTimeGranular
 export type { FormatRelativeTimeOptions } from './FormatRelativeTimeOptions.js';
 export type { IgnoreRuleMatch } from './IgnoreRuleMatch.js';
 export type { IgnoreRuleTarget } from './IgnoreRuleTarget.js';
+export type { MatchedText } from './MatchedText.js';
 export type { OnDetectedCallback } from './OnDetectedCallback.js';
 export type { PaginatedResult } from './PaginatedResult.js';
 export type { PendingAcknowledgement } from './PendingAcknowledgement.js';
