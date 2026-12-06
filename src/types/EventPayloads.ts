@@ -104,6 +104,13 @@ export interface FailedPayload {
   readonly max?: number;
 }
 
+export interface HeadDriftRecoveredPayload {
+  /** The head commit that no review covered when the sweep ran. */
+  readonly head_sha: string;
+  /** The head that the last recorded review covered. Absent when the row holds no reviewed head. */
+  readonly reviewed_head_sha?: string;
+}
+
 export interface DismissedPayload {
   readonly reason: DismissalReason;
 }

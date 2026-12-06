@@ -101,6 +101,11 @@ export const FailedPayloadSchema = z.object({
   max: z.number().int().positive().optional(),
 });
 
+export const HeadDriftRecoveredPayloadSchema = z.object({
+  head_sha: z.string(),
+  reviewed_head_sha: z.string().optional(),
+});
+
 export const EventMetadataSchema = z.object({
   git_sha: z.string().optional(),
   build_id: z.string().optional(),
@@ -203,6 +208,12 @@ export const parseEventRow = (row: PrismaEvent): EventLogEntry => {
         ...envelope,
         type: EventType.failed,
         payload: FailedPayloadSchema.parse(payload),
+      };
+    case EventType.head_drift_recovered:
+      return {
+        ...envelope,
+        type: EventType.head_drift_recovered,
+        payload: HeadDriftRecoveredPayloadSchema.parse(payload),
       };
     default:
       throw RabbitMaximizerError.forUnexpectedSwitchDefault('event type', row.type, 'parseEventRow');

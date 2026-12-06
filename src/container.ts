@@ -28,6 +28,7 @@ import {
   DirectCheckCap,
   EnqueueService,
   ExclusionSweeper,
+  HeadDriftRecoverer,
   IgnoreRules,
   PollDetector,
   PrScanner,
@@ -100,6 +101,8 @@ container.bind<Pruner>(TYPES.Pruner).to(Pruner).inSingletonScope();
 container.bind<PrScanner>(TYPES.PrScanner).to(PrScanner).inSingletonScope();
 
 container.bind<StalePrRecoverer>(TYPES.StalePrRecoverer).to(StalePrRecoverer).inSingletonScope();
+
+container.bind<HeadDriftRecoverer>(TYPES.HeadDriftRecoverer).to(HeadDriftRecoverer).inSingletonScope();
 
 container.bind<RefusalSweeper>(TYPES.RefusalSweeper).to(RefusalSweeper).inSingletonScope();
 
