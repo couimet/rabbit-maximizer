@@ -1,12 +1,16 @@
 import { summarizeEvent } from '../../dashboard/src/components/summarizeEvent.js';
 
-import { getUniqueInt, getUniqueString } from '@couimet/dynamic-testing';
+import { getUniqueInt, getUniqueString, getUuid } from '@couimet/dynamic-testing';
 import { beforeEach, describe, expect, it } from '@jest/globals';
+
+const FULL_SHA_LENGTH = 40;
+const SHORT_SHA_LENGTH = 7;
 
 const textToken = (value: string) => ({ kind: 'text', value });
 const linkToken = (value: string, url: string) => ({ kind: 'link', value, url });
 
 const buildPrUrl = (): string => `https://github.com/${getUniqueString()}/${getUniqueString()}/pull/${getUniqueInt()}`;
+const buildSha = (length: number): string => `${getUuid().replace(/-/g, '')}${getUuid().replace(/-/g, '')}`.slice(0, length);
 
 describe('summarizeEvent', () => {
   let prUrl: string;
@@ -29,6 +33,9 @@ describe('summarizeEvent', () => {
   let otherRunId: string;
   let previousRunId: string;
   let matchedOffset: number;
+  let headSha: string;
+  let reviewedHeadSha: string;
+  let fullHeadSha: string;
 
   beforeEach(() => {
     prUrl = buildPrUrl();
@@ -51,6 +58,9 @@ describe('summarizeEvent', () => {
     otherRunId = getUniqueString({ prefix: 'run-' });
     previousRunId = getUniqueString({ prefix: 'run-' });
     matchedOffset = getUniqueInt();
+    fullHeadSha = buildSha(FULL_SHA_LENGTH);
+    headSha = fullHeadSha.slice(0, SHORT_SHA_LENGTH);
+    reviewedHeadSha = buildSha(SHORT_SHA_LENGTH);
   });
 
   it('renders a detected event found via comment search with a run token and a comment link', () => {
@@ -375,6 +385,32 @@ describe('summarizeEvent', () => {
 
   it('returns an empty reading for a failed event with an empty payload', () => {
     expect(summarizeEvent('failed', {})).toStrictEqual([]);
+  });
+
+  it('renders the unreviewed head and the head the last review covered', () => {
+    const reading = summarizeEvent('head_drift_recovered', {
+      head_sha: headSha,
+      reviewed_head_sha: reviewedHeadSha,
+    });
+    expect(reading).toStrictEqual([textToken(`head ${headSha} has no review`), textToken(' · '), textToken(`last review covered ${reviewedHeadSha}`)]);
+  });
+
+  it('renders only the unreviewed head when no reviewed head was recorded', () => {
+    const reading = summarizeEvent('head_drift_recovered', {
+      head_sha: headSha,
+    });
+    expect(reading).toStrictEqual([textToken(`head ${headSha} has no review`)]);
+  });
+
+  it('shortens a full head sha to the length of the image tag', () => {
+    const reading = summarizeEvent('head_drift_recovered', {
+      head_sha: fullHeadSha,
+    });
+    expect(reading).toStrictEqual([textToken(`head ${headSha} has no review`)]);
+  });
+
+  it('returns an empty reading for a head drift event with no head sha', () => {
+    expect(summarizeEvent('head_drift_recovered', {})).toStrictEqual([]);
   });
 
   it('returns an empty reading for an unrecognized event type', () => {
