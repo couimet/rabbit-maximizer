@@ -24,6 +24,7 @@ export const createMockPullRequestRepo = (overrides?: Partial<MockedPullRequestR
     recordReview: jest.fn<any>(),
     recordReviewLimitDetection: jest.fn<any>(),
     setPermanentRefusalAt: jest.fn<any>().mockResolvedValue(undefined),
+    isPermanentlyRefused: jest.fn<any>().mockResolvedValue(false),
     recordWalkthroughReview: jest.fn<any>(),
     findPendingAcknowledgements: jest.fn<any>().mockResolvedValue([]),
     findStaleOpenPRs: jest.fn<any>().mockResolvedValue([]),

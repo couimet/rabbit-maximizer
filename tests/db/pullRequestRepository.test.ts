@@ -542,6 +542,37 @@ describe('PullRequestRepository', () => {
     });
   });
 
+  describe('isPermanentlyRefused', () => {
+    it('returns true when the refusal mark is set', async () => {
+      const id = getUniqueInt();
+      const { prisma, pullRequest } = createMockPrismaClient({
+        pullRequest: { findUnique: createResolvedMock({ permanent_refusal_at: getUniqueDate() }) },
+      });
+      const sut = new PullRequestRepository(prisma, logger);
+
+      const result = await sut.isPermanentlyRefused(id, prisma);
+
+      expect(pullRequest.findUnique).toHaveBeenCalledWith({ where: { id }, select: { permanent_refusal_at: true } });
+      expect(result).toBe(true);
+    });
+
+    it('returns false when the refusal mark is absent', async () => {
+      const { prisma } = createMockPrismaClient({
+        pullRequest: { findUnique: createResolvedMock({ permanent_refusal_at: null }) },
+      });
+      const sut = new PullRequestRepository(prisma, logger);
+
+      expect(await sut.isPermanentlyRefused(getUniqueInt(), prisma)).toBe(false);
+    });
+
+    it('returns false when the pull request does not exist', async () => {
+      const { prisma } = createMockPrismaClient({ pullRequest: { findUnique: createResolvedMock(null) } });
+      const sut = new PullRequestRepository(prisma, logger);
+
+      expect(await sut.isPermanentlyRefused(getUniqueInt(), prisma)).toBe(false);
+    });
+  });
+
   describe('findPendingAcknowledgements', () => {
     it('queries only open PRs and maps every pending acknowledgement', async () => {
       const firstRequestedAt = getUniqueDate();

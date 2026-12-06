@@ -460,6 +460,31 @@ describe('DetectedProbe', () => {
     );
   });
 
+  it('logs when a permanently-refused pull request holds the comment out of the queue', () => {
+    const ref = generateReviewRef();
+    const logger = createMockLogger();
+
+    const probe = new DetectedProbe(
+      {
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        source_ts: getUniqueDate(),
+        source_comment_url: getUniqueString({ prefix: 'https://gh/c/' }),
+        coderabbit_run_id: undefined,
+        detectedVia: CommentDetectionMethod.Search,
+      },
+      {} as EventRepository,
+      logger,
+    );
+
+    probe.refusalHeld();
+
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'DetectedProbe', repo: ref.repoFullName, pr: ref.prNumber },
+      'Pull request is permanently refused; skipping enqueue until the operator re-queues it',
+    );
+  });
+
   it('records a detected event with coderabbit_run_id as evidence', async () => {
     const ref = generateReviewRef();
     const sourceTs = getUniqueDate();

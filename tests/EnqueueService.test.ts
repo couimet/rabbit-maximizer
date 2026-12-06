@@ -330,6 +330,37 @@ describe('EnqueueService', () => {
       });
     });
 
+    describe('permanent refusal mark', () => {
+      it('holds a rate-limit comment when the PR is permanently refused', async () => {
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData();
+        const pullRequestId = getUniqueInt();
+        pullRequests.isPermanentlyRefused.mockResolvedValue(true);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(pullRequests.isPermanentlyRefused).toHaveBeenCalledWith(pullRequestId, tx);
+        expect(queue.enqueue).not.toHaveBeenCalled();
+        expect(probe.enqueued).not.toHaveBeenCalled();
+        expect(probe.skipped).not.toHaveBeenCalled();
+        expect(probe.refusalHeld).toHaveBeenCalled();
+      });
+
+      it('holds a skip comment when the PR is permanently refused', async () => {
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ body: FOR_TEST_SKIP_BODY });
+        const pullRequestId = getUniqueInt();
+        pullRequests.isPermanentlyRefused.mockResolvedValue(true);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(queue.enqueue).not.toHaveBeenCalled();
+        expect(probe.skipped).not.toHaveBeenCalled();
+        expect(probe.verdictResolved).not.toHaveBeenCalled();
+        expect(probe.refusalHeld).toHaveBeenCalled();
+      });
+    });
+
     describe('exclusion path', () => {
       const IGNORE_AUTHOR = 'renovate';
 

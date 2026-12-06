@@ -119,6 +119,10 @@ export class DetectedProbe {
     );
   }
 
+  refusalHeld(): void {
+    this.log.info(this.loggingCtx, 'Pull request is permanently refused; skipping enqueue until the operator re-queues it');
+  }
+
   async skipped(tx: Prisma.TransactionClient): Promise<EventLogEntry> {
     const event = await this.eventRepository.record(
       {

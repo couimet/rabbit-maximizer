@@ -34,8 +34,12 @@ describe('parseRegexList', () => {
     expect(parseRegexList('[A-Z]')).toStrictEqual(['[A-Z]']);
   });
 
-  it('treats a malformed bracket value that does not compile as no patterns', () => {
-    expect(parseRegexList('["unclosed')).toStrictEqual([]);
+  it('returns an empty list for an explicit empty JSON array', () => {
+    expect(parseRegexList('[]')).toStrictEqual([]);
+  });
+
+  it('keeps a malformed bracket value as a bare pattern for validation to reject', () => {
+    expect(parseRegexList('["unclosed')).toStrictEqual(['["unclosed']);
   });
 
   it('treats a malformed value without a leading bracket as a bare pattern', () => {

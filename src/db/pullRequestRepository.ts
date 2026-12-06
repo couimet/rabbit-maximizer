@@ -187,6 +187,13 @@ export class PullRequestRepository extends BasePrismaRepository {
     this.log.debug({ fn: 'PullRequestRepository.setPermanentRefusalAt', id }, 'Recorded permanent CodeRabbit refusal on PullRequest');
   }
 
+  // The mark clears only through the operator re-queue, so the detection funnel
+  // consults it before it enqueues or reopens any item for this PR.
+  async isPermanentlyRefused(id: number, tx: Prisma.TransactionClient): Promise<boolean> {
+    const row = await this.client(tx).pullRequest.findUnique({ where: { id }, select: { permanent_refusal_at: true } });
+    return row?.permanent_refusal_at != null;
+  }
+
   // Lets the PR back into the stale-PR recovery query after an operator re-queues it.
   async clearPermanentRefusalAt(id: number, tx: Prisma.TransactionClient): Promise<void> {
     await this.withPrismaErrorHandling(

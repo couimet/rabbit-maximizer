@@ -112,6 +112,19 @@ export class EnqueueService {
         return;
       }
 
+      if (isReviewVerdictState(classification)) {
+        await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
+        await probe.verdictResolved(tx, classification);
+        return;
+      }
+
+      // Only the dashboard re-queue clears the refusal mark (BR-7-5), so no comment
+      // may enqueue or reopen an item while it stands (invariant 15).
+      if (await this.pullRequests.isPermanentlyRefused(pullRequestId, tx)) {
+        probe.refusalHeld();
+        return;
+      }
+
       if (classification === CodeRabbitCommentType.review_skipped) {
         const { created } = await this.queue.enqueue(
           {
@@ -134,12 +147,6 @@ export class EnqueueService {
           probe.alreadyQueued();
         }
         await probe.skipped(tx);
-        return;
-      }
-
-      if (isReviewVerdictState(classification)) {
-        await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
-        await probe.verdictResolved(tx, classification);
         return;
       }
 

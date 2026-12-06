@@ -1,10 +1,8 @@
-import { isCompilableRegex } from './isCompilableRegex.js';
-
 /**
  * Parse a list-valued env key whose bare form is a regular expression. A JSON
- * array of strings is the list. Any other value is a bare pattern, except a
- * value that starts with "[" and does not compile as a regular expression:
- * that is a malformed list, and it falls back to an empty list.
+ * array of strings is the list. Any other value is a bare pattern, so a
+ * malformed list reaches schema validation and fails startup with the key and
+ * the value named.
  */
 export const parseRegexList = (val: string | undefined): string[] | undefined => {
   if (!val || val.trim() === '') return undefined;
@@ -13,7 +11,7 @@ export const parseRegexList = (val: string | undefined): string[] | undefined =>
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.every((s: unknown) => typeof s === 'string')) return parsed;
   } catch {
-    // Not JSON: the bare-pattern test below decides.
+    // Not JSON: the value is a bare pattern.
   }
-  return raw.startsWith('[') && !isCompilableRegex(raw) ? [] : [raw];
+  return [raw];
 };

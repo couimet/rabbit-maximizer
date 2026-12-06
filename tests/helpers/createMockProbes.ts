@@ -49,6 +49,7 @@ export interface MockDetectedProbe {
   refused: jest.Mock<() => Promise<unknown>>;
   excluded: jest.Mock<() => Promise<unknown>>;
   alreadyExcluded: jest.Mock;
+  refusalHeld: jest.Mock;
   alreadySkipped: jest.Mock;
   alreadyReviewed: jest.Mock<any>;
   verdictResolved: jest.Mock<() => Promise<unknown>>;
@@ -64,6 +65,7 @@ export const createMockDetectedProbe = (): MockDetectedProbe => ({
   refused: jest.fn<() => Promise<unknown>>().mockResolvedValue({}),
   excluded: jest.fn<() => Promise<unknown>>().mockResolvedValue({}),
   alreadyExcluded: jest.fn(),
+  refusalHeld: jest.fn(),
   alreadySkipped: jest.fn(),
   alreadyReviewed: jest.fn(),
   verdictResolved: jest.fn<() => Promise<unknown>>().mockResolvedValue({}),

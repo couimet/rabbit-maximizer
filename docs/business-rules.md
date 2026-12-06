@@ -129,7 +129,7 @@ A comment that carries a review verdict records that review before the exclusion
 
 The exclusion records one event naming the matched field and the pattern, so the dashboard can show why a PR was left out. A match on a PR that holds no active item records nothing and logs only.
 
-Removing the rule does not restore the item by itself. The comment can reopen the item through the enqueue path once it changes (BR-3-4), the startup ignore-rule sweep resolves items whose rule arrived after they were enqueued (BR-6-3), and the dashboard re-queue returns an excluded item to pending (BR-7-5).
+Removing the rule does not restore the item by itself. The comment can reopen the item through the enqueue path once it changes (BR-3-4), the startup ignore-rule sweep resolves items whose rule arrived after they were enqueued (BR-6-3), and the dashboard re-queue returns an excluded item to pending (BR-7-5). A PR that carries the permanent refusal mark never enqueues or reopens an item, so an ignored refusal leaves its `excluded` state through the dashboard re-queue alone.
 
 <a id="br-3-3"></a>
 
@@ -167,6 +167,8 @@ The enqueue decision depends on the existing item for the same PR and source com
 | None          | —                                                                                                                                                   | Create a `pending` item and append it to the end of the queue order                                                                                                     |
 
 New items join the queue order at the end (behind every positioned item, in creation order).
+
+A PR that carries the permanent refusal mark enqueues nothing. The handler returns before the rows above, so an edited source comment cannot reopen an item and a new rate-limit or skip comment cannot create one. Only the dashboard re-queue clears the mark (BR-7-5).
 
 ## 4. Scheduler selection and skip reasons
 

@@ -262,10 +262,14 @@ describe('parseConfig', () => {
     expect(result.value.IGNORE_TITLES).toStrictEqual(['[A-Z]']);
   });
 
-  it('treats a malformed JSON IGNORE_AUTHORS value as no rules rather than a bare pattern', () => {
+  it('fails when a malformed JSON IGNORE_AUTHORS value does not compile as a bare pattern', () => {
     const result = parseConfig(env(BASE, { IGNORE_AUTHORS: '["renovate"' }));
 
-    expect(result.value.IGNORE_AUTHORS).toStrictEqual([]);
+    expect(result).toHaveDetailedError('CONFIG_VALIDATION_FAILED', {
+      message: 'Config validation failed',
+      functionName: 'parseConfig',
+      details: { issues: ['IGNORE_AUTHORS.0: IGNORE_AUTHORS entry is not a valid regular expression: ["renovate"'] },
+    });
   });
 
   it('fails when an IGNORE_AUTHORS entry does not compile as a regular expression', () => {
