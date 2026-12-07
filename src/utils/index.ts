@@ -24,6 +24,7 @@ export { parseImageTagNames } from './parseImageTagNames.js';
 export { parsePhraseList } from './parsePhraseList.js';
 export { parseRegexList } from './parseRegexList.js';
 export { parseRepoFilter } from './parseRepoFilter.js';
+export { classifyPollProgress, PollProgress } from './pollProgress.js';
 export type { Duration } from './resolveDurationSince.js';
 export { DEFAULT_DURATION, DURATION_OPTIONS, resolveDurationSince } from './resolveDurationSince.js';
 export { secondaryLimitWaitSec } from './secondaryLimitWaitSec.js';

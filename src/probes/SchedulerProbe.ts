@@ -49,6 +49,12 @@ export class SchedulerProbe {
   tickSkippedRateLimit(): void {
     this.log.debug({ fn: 'SchedulerProbe.tickSkippedRateLimit' }, 'Tick skipped: GitHub rate limit window active');
   }
+  tickSkippedScanInFlight(scanAgeMs: number, retryAfterMs: number): void {
+    this.log.debug({ fn: 'SchedulerProbe.tickSkippedScanInFlight', scanAgeMs, retryAfterMs }, 'Tick deferred: a detection poll is in flight');
+  }
+  tickProceedingPastStaleScan(scanAgeMs: number): void {
+    this.log.info({ fn: 'SchedulerProbe.tickProceedingPastStaleScan', scanAgeMs }, 'Detection poll marker is stale; proceeding with selection');
+  }
   retriggerSkipped(item: QueueItem, reason: SkipReason): void {
     this.log.debug(
       { fn: 'SchedulerProbe.retriggerSkipped', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id, reason },

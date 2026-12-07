@@ -10,6 +10,7 @@ const DEFAULT_MAX_RETRIGGER_ATTEMPTS = 10;
 const DEFAULT_REVIEW_DETECTION_LOOKBACK_SEC = 7200;
 const DEFAULT_MAX_RETRIGGER_AGE_SEC = 259200;
 const DEFAULT_MAX_PR_STATE_FETCHES_PER_TICK = 5;
+const DEFAULT_SCHEDULER_STALE_SCAN_MULTIPLIER = 4;
 const ACCOUNT_COOLDOWN_SEC = 3600;
 const DEFAULT_CODERABBIT_PHRASES_ACKNOWLEDGEMENT = ['auto-generated reply by CodeRabbit'];
 const DEFAULT_CODERABBIT_PHRASES_APPROVAL = ['No actionable comments were generated in the recent review.'];
@@ -63,6 +64,7 @@ describe('ConfigSchema', () => {
       SCHEDULER_RETRIGGER_SPACING_SEC: 180,
       SCHEDULER_RETRY_BACKOFF_BASE_SEC: 60,
       SCHEDULER_RETRY_BACKOFF_MAX_SEC: 3600,
+      SCHEDULER_STALE_SCAN_MULTIPLIER: DEFAULT_SCHEDULER_STALE_SCAN_MULTIPLIER,
       SCHEDULER_STALE_TICK_MULTIPLIER: 4,
       SCHEDULER_TICK_INTERVAL_SEC: 10,
       WEB_PORT: 3000,
@@ -110,6 +112,15 @@ describe('ConfigSchema', () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.SCHEDULER_TICK_INTERVAL_SEC).toBe(10);
+    }
+  });
+
+  it('applies default SCHEDULER_STALE_SCAN_MULTIPLIER when missing', () => {
+    const { SCHEDULER_STALE_SCAN_MULTIPLIER: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.SCHEDULER_STALE_SCAN_MULTIPLIER).toBe(DEFAULT_SCHEDULER_STALE_SCAN_MULTIPLIER);
     }
   });
 

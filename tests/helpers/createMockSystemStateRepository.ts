@@ -20,5 +20,9 @@ export const createMockSystemStateRepository = (overrides?: Partial<jest.Mocked<
     getLastScanCompletedAt: jest.fn<any>(),
     setLastScanCompletedAt: jest.fn<any>(),
     setLastScanStartedAt: jest.fn<any>(),
+    getLastPollStartedAt: jest.fn<any>(),
+    getLastPollCompletedAt: jest.fn<any>(),
+    setLastPollStartedAt: jest.fn<any>(),
+    setLastPollCompletedAt: jest.fn<any>(),
     ...overrides,
   }) as unknown as jest.Mocked<SystemStateRepository>;

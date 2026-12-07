@@ -744,6 +744,136 @@ describe('SystemStateRepository', () => {
     });
   });
 
+  describe('getLastPollStartedAt', () => {
+    it('returns the Date stored at last_poll_started_at', async () => {
+      const now = getUniqueDate();
+      const row = {
+        state_key: 'last_poll_started_at',
+        value_text: null,
+        value_integer: null,
+        value_float: null,
+        value_datetime: now.toISOString(),
+        updated_at: now.toISOString(),
+      };
+
+      const { prisma } = createMockPrismaClient({
+        systemState: { findUnique: createResolvedMock(row) },
+      });
+      const sut = new SystemStateRepository(prisma, logger);
+
+      const result = await sut.getLastPollStartedAt(undefined);
+
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.getTime()).toBe(now.getTime());
+    });
+  });
+
+  describe('getLastPollCompletedAt', () => {
+    it('returns the Date stored at last_poll_completed_at', async () => {
+      const now = getUniqueDate();
+      const row = {
+        state_key: 'last_poll_completed_at',
+        value_text: null,
+        value_integer: null,
+        value_float: null,
+        value_datetime: now.toISOString(),
+        updated_at: now.toISOString(),
+      };
+
+      const { prisma } = createMockPrismaClient({
+        systemState: { findUnique: createResolvedMock(row) },
+      });
+      const sut = new SystemStateRepository(prisma, logger);
+
+      const result = await sut.getLastPollCompletedAt(undefined);
+
+      expect(result).toBeInstanceOf(Date);
+      expect(result!.getTime()).toBe(now.getTime());
+    });
+  });
+
+  describe('setLastPollStartedAt', () => {
+    let frozenNow: Date;
+
+    beforeEach(() => {
+      frozenNow = getUniqueDate();
+      jest.useFakeTimers();
+      jest.setSystemTime(frozenNow);
+    });
+
+    it('upserts last_poll_started_at and logs at info level', async () => {
+      const now = getUniqueDate();
+      const { prisma, systemState } = createMockPrismaClient({
+        systemState: { upsert: jest.fn<any>() },
+      });
+      const sut = new SystemStateRepository(prisma, logger);
+
+      await sut.setLastPollStartedAt(now, undefined);
+
+      expect(systemState.upsert).toHaveBeenCalledWith({
+        where: { state_key: 'last_poll_started_at' },
+        create: {
+          state_key: 'last_poll_started_at',
+          value_text: null,
+          value_integer: null,
+          value_float: null,
+          value_datetime: now.toISOString(),
+          updated_at: frozenNow.toISOString(),
+        },
+        update: {
+          state_key: 'last_poll_started_at',
+          value_text: null,
+          value_integer: null,
+          value_float: null,
+          value_datetime: now.toISOString(),
+          updated_at: frozenNow.toISOString(),
+        },
+      });
+      expect(logger.info).toHaveBeenCalledWith({ fn: 'setLastPollStartedAt', ts: now }, 'Last poll started timestamp updated');
+    });
+  });
+
+  describe('setLastPollCompletedAt', () => {
+    let frozenNow: Date;
+
+    beforeEach(() => {
+      frozenNow = getUniqueDate();
+      jest.useFakeTimers();
+      jest.setSystemTime(frozenNow);
+    });
+
+    it('upserts last_poll_completed_at and logs at info level', async () => {
+      const now = getUniqueDate();
+      const { prisma, systemState } = createMockPrismaClient({
+        systemState: { upsert: jest.fn<any>() },
+      });
+      const sut = new SystemStateRepository(prisma, logger);
+
+      await sut.setLastPollCompletedAt(now, undefined);
+
+      expect(systemState.upsert).toHaveBeenCalledWith({
+        where: { state_key: 'last_poll_completed_at' },
+        create: {
+          state_key: 'last_poll_completed_at',
+          value_text: null,
+          value_integer: null,
+          value_float: null,
+          value_datetime: now.toISOString(),
+          updated_at: frozenNow.toISOString(),
+        },
+        update: {
+          state_key: 'last_poll_completed_at',
+          value_text: null,
+          value_integer: null,
+          value_float: null,
+          value_datetime: now.toISOString(),
+          updated_at: frozenNow.toISOString(),
+        },
+      });
+      expect(logger.info).toHaveBeenCalledWith({ fn: 'setLastPollCompletedAt', ts: now }, 'Last poll completed timestamp updated');
+    });
+  });
+
   describe('getDashboardSystemState', () => {
     it('returns all three values from a single findMany call', async () => {
       const tickAt = getUniqueDate();
