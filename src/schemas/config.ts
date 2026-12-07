@@ -27,7 +27,7 @@ export const ConfigSchema = z
           .refine(isCompilableRegex, { error: (issue) => `${CONFIG_KEYS.IGNORE_AUTHORS} entry is not a valid regular expression: ${String(issue.input)}` }),
         { error: `${CONFIG_KEYS.IGNORE_AUTHORS} must be a list of strings` },
       )
-      .default([]),
+      .default(['^dependabot\\[bot\\]$']),
     [CONFIG_KEYS.IGNORE_TITLES]: z
       .array(
         z

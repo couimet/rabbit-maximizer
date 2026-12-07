@@ -405,6 +405,7 @@ describe('EnqueueService', () => {
       });
 
       it('reads the pull request row only when a rule is configured', async () => {
+        ignoreRules = new IgnoreRules(generateConfigData({ IGNORE_AUTHORS: [], IGNORE_TITLES: [] }));
         const svc = createService();
         const comment = generateDetectedCommentHydrationData();
 
@@ -412,6 +413,21 @@ describe('EnqueueService', () => {
 
         expect(pullRequests.findIgnoreRuleTarget).not.toHaveBeenCalled();
         expect(probe.excluded).not.toHaveBeenCalled();
+      });
+
+      it('excludes a dependabot[bot] PR with the default rule', async () => {
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData();
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: 'dependabot[bot]', title: getUniqueString() });
+        queue.markResolvedByPullRequestId.mockResolvedValue(1);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(pullRequests.findIgnoreRuleTarget).toHaveBeenCalledWith(pullRequestId);
+        expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
+        expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: '^dependabot\\[bot\\]$' });
+        expect(queue.enqueue).not.toHaveBeenCalled();
       });
 
       it('continues to enqueue when the pull request row is missing', async () => {

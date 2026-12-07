@@ -223,12 +223,12 @@ describe('ConfigSchema', () => {
     }
   });
 
-  it('applies an empty IGNORE_AUTHORS list when missing', () => {
+  it('applies the Dependabot author rule when IGNORE_AUTHORS is missing', () => {
     const { IGNORE_AUTHORS: _, ...rest } = BASE;
     const result = ConfigSchema.safeParse(rest);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.IGNORE_AUTHORS).toStrictEqual([]);
+      expect(result.data.IGNORE_AUTHORS).toStrictEqual(['^dependabot\\[bot\\]$']);
     }
   });
 

@@ -43,6 +43,12 @@ describe('IgnoreRules', () => {
       expect(result).toStrictEqual({ field: 'author', pattern: 'dependabot' });
     });
 
+    it('matches the default Dependabot rule against a dependabot[bot] login', () => {
+      const result = new IgnoreRules(generateConfigData()).match({ authorLogin: 'dependabot[bot]', title: getUniqueString() });
+
+      expect(result).toStrictEqual({ field: 'author', pattern: '^dependabot\\[bot\\]$' });
+    });
+
     it('matches a title rule anywhere in the title', () => {
       const result = buildRules([], ['^chore\\(']).match({ authorLogin: getUniqueString(), title: 'chore(deps): bump lodash' });
 

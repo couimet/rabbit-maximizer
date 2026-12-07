@@ -3,6 +3,9 @@ import { RabbitMaximizerError, RabbitMaximizerErrorCodes } from '../src/errors/i
 
 import { getRandomString } from '@couimet/dynamic-testing';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import dotenv from 'dotenv';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('parseConfig', () => {
   let githubPat: string;
@@ -250,6 +253,14 @@ describe('parseConfig', () => {
     expect(result.value.IGNORE_AUTHORS).toStrictEqual(['renovate', '^dependabot']);
   });
 
+  it('ships a .env.example value that applies the default author rule', () => {
+    const exampleEnv = dotenv.parse(readFileSync(join(process.cwd(), '.env.example'), 'utf8'));
+
+    const result = parseConfig(env(BASE, { IGNORE_AUTHORS: exampleEnv.IGNORE_AUTHORS }));
+
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual(['^dependabot\\[bot\\]$']);
+  });
+
   it('parses a bare IGNORE_AUTHORS pattern into a single-entry list', () => {
     const result = parseConfig(env(BASE, { IGNORE_AUTHORS: 'renovate' }));
 
@@ -288,10 +299,10 @@ describe('parseConfig', () => {
     expect(result.value.IGNORE_TITLES).toStrictEqual(['^release:', 'WIP']);
   });
 
-  it('applies an empty list when IGNORE_AUTHORS and IGNORE_TITLES are absent', () => {
+  it('applies the default lists when IGNORE_AUTHORS and IGNORE_TITLES are absent', () => {
     const result = parseConfig(BASE);
 
-    expect(result.value.IGNORE_AUTHORS).toStrictEqual([]);
+    expect(result.value.IGNORE_AUTHORS).toStrictEqual(['^dependabot\\[bot\\]$']);
     expect(result.value.IGNORE_TITLES).toStrictEqual([]);
   });
 
