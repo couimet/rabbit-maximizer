@@ -1,8 +1,8 @@
 import type { PullRequestRepository, QueueRepository } from './db/index.js';
-import { buildPrUrl, type CoderabbitGitHubClient, parseGitHubRateLimitError, splitRepo } from './github/index.js';
+import { buildPrUrl, type CoderabbitGitHubClient, isPRClosedWithoutMerge, isPRMerged, parseGitHubRateLimitError, splitRepo } from './github/index.js';
 import type { HeadDriftProbe, ProbeFactory } from './probes/index.js';
 import type { UnreviewedHeadPR } from './types/index.js';
-import { CodeRabbitCommentType } from './domain.js';
+import { CodeRabbitCommentType, PrState } from './domain.js';
 import type { IgnoreRules } from './IgnoreRules.js';
 import { TYPES } from './server-domain.js';
 
@@ -70,6 +70,17 @@ export class HeadDriftRecoverer {
 
   private async recoverCandidate(candidate: UnreviewedHeadPR, probe: HeadDriftProbe): Promise<void> {
     const { owner, repo } = splitRepo(candidate.repoFullName);
+    const prState = await this.github.getPRState(candidate.repoFullName, candidate.prNumber);
+    if (isPRMerged(prState)) {
+      await this.pullRequests.upsert(candidate.repoFullName, candidate.prNumber, { prState: PrState.merged, mergedAt: new Date(prState.merged_at!) });
+      probe.prTerminal('merged');
+      return;
+    }
+    if (isPRClosedWithoutMerge(prState)) {
+      await this.pullRequests.upsert(candidate.repoFullName, candidate.prNumber, { prState: PrState.closed, closedAt: new Date(prState.closed_at!) });
+      probe.prTerminal('closed');
+      return;
+    }
     const review = await this.github.findCompletedReview(owner, repo, candidate.prNumber, candidate.headCommittedAt, undefined, candidate.headSha);
 
     if (review !== undefined) {

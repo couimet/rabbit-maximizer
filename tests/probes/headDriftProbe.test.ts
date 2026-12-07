@@ -80,6 +80,17 @@ describe('HeadDriftProbe', () => {
     );
   });
 
+  it('logs an info when the PR is merged or closed on GitHub', () => {
+    const probe = createProbe();
+
+    probe.prTerminal('closed');
+
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'HeadDriftProbe.prTerminal', repo: candidate.repoFullName, pr: candidate.prNumber, state: 'closed' },
+      'The pull request is merged or closed on GitHub; updated the local row and enqueued nothing',
+    );
+  });
+
   it('logs an info when the head carries no completed review', () => {
     const probe = createProbe();
 

@@ -251,6 +251,7 @@ export interface MockHeadDriftProbe {
   excluded: jest.Mock<any>;
   headAlreadyReviewed: jest.Mock<any>;
   headDriftFound: jest.Mock<any>;
+  prTerminal: jest.Mock<any>;
   recovered: jest.Mock<any>;
 }
 export const createMockHeadDriftProbe = (): MockHeadDriftProbe => ({
@@ -259,5 +260,6 @@ export const createMockHeadDriftProbe = (): MockHeadDriftProbe => ({
   excluded: jest.fn<any>(),
   headAlreadyReviewed: jest.fn<any>(),
   headDriftFound: jest.fn<any>(),
+  prTerminal: jest.fn<any>(),
   recovered: jest.fn<any>().mockResolvedValue(undefined),
 });

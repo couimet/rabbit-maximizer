@@ -48,6 +48,13 @@ export class HeadDriftProbe {
     );
   }
 
+  prTerminal(state: 'merged' | 'closed'): void {
+    this.log.info(
+      { fn: 'HeadDriftProbe.prTerminal', repo: this.candidate!.repoFullName, pr: this.candidate!.prNumber, state },
+      'The pull request is merged or closed on GitHub; updated the local row and enqueued nothing',
+    );
+  }
+
   headDriftFound(): void {
     this.log.info(
       {

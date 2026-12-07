@@ -40,6 +40,7 @@ describe('HeadDriftRecoverer', () => {
     pullRequests = createMockPullRequestRepo();
     queue = createMockQueueRepo();
     github = createMockCoderabbitGitHubClient();
+    github.getPRState.mockResolvedValue({ state: 'open', merged_at: null, closed_at: null });
     ignoreRules = new IgnoreRules(generateConfigData());
     probe = createMockHeadDriftProbe();
     probes = createMockProbeFactory({ createHeadDriftProbe: jest.fn(() => probe) });
@@ -140,6 +141,66 @@ describe('HeadDriftRecoverer', () => {
 
     expect(probe.headDriftFound).toHaveBeenCalledWith();
     expect(probe.recovered).not.toHaveBeenCalled();
+  });
+
+  it('updates the local row and enqueues nothing when GitHub reports the PR merged', async () => {
+    const mergedAt = getUniqueDate();
+    pullRequests.findUnreviewedHeadPRs.mockResolvedValue([candidate]);
+    github.getPRState.mockResolvedValue({ state: 'closed', merged_at: mergedAt.toISOString(), closed_at: null });
+
+    await buildRecoverer(ignoreRules).recover(GRACE_BOUND);
+
+    expect(github.getPRState).toHaveBeenCalledWith(repoFullName, candidate.prNumber);
+    expect(pullRequests.upsert).toHaveBeenCalledWith(repoFullName, candidate.prNumber, { prState: 'merged', mergedAt });
+    expect(probe.prTerminal).toHaveBeenCalledWith('merged');
+    expect(github.findCompletedReview).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+    expect(probe.headDriftFound).not.toHaveBeenCalled();
+  });
+
+  it('updates the local row and enqueues nothing when GitHub reports the PR closed', async () => {
+    const closedAt = getUniqueDate();
+    pullRequests.findUnreviewedHeadPRs.mockResolvedValue([candidate]);
+    github.getPRState.mockResolvedValue({ state: 'closed', merged_at: null, closed_at: closedAt.toISOString() });
+
+    await buildRecoverer(ignoreRules).recover(GRACE_BOUND);
+
+    expect(github.getPRState).toHaveBeenCalledWith(repoFullName, candidate.prNumber);
+    expect(pullRequests.upsert).toHaveBeenCalledWith(repoFullName, candidate.prNumber, { prState: 'closed', closedAt });
+    expect(probe.prTerminal).toHaveBeenCalledWith('closed');
+    expect(github.findCompletedReview).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+    expect(probe.headDriftFound).not.toHaveBeenCalled();
+  });
+
+  it('continues the review lookup when GitHub reports the PR open', async () => {
+    pullRequests.findUnreviewedHeadPRs.mockResolvedValue([candidate]);
+    github.getPRState.mockResolvedValue({ state: 'open', merged_at: null, closed_at: null });
+    github.findCompletedReview.mockResolvedValue(undefined);
+    queue.enqueue.mockResolvedValue({ item: generateQueueItemHydrationData(), created: true });
+
+    await buildRecoverer(ignoreRules).recover(GRACE_BOUND);
+
+    expect(github.getPRState).toHaveBeenCalledWith(repoFullName, candidate.prNumber);
+    expect(github.findCompletedReview).toHaveBeenCalledWith(owner, repo, candidate.prNumber, candidate.headCommittedAt, undefined, candidate.headSha);
+    expect(queue.enqueue).toHaveBeenCalled();
+    expect(probe.prTerminal).not.toHaveBeenCalled();
+  });
+
+  it('rethrows a rate-limit error from the live state lookup so the tick stops', async () => {
+    const rateLimitError = {
+      status: 429,
+      response: { headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': 'not-a-number' } },
+    };
+    const secondCandidate = { ...candidate, id: getUniqueInt(), prNumber: getUniqueInt() };
+    pullRequests.findUnreviewedHeadPRs.mockResolvedValue([candidate, secondCandidate]);
+    github.getPRState.mockRejectedValue(rateLimitError);
+
+    await expect(buildRecoverer(ignoreRules).recover(GRACE_BOUND)).rejects.toBe(rateLimitError);
+
+    expect(github.getPRState).toHaveBeenCalledTimes(1);
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
   });
 
   it('drops a candidate whose author matches an ignore rule before the review check', async () => {
