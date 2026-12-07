@@ -22,7 +22,8 @@ import { inject, injectable } from 'inversify';
 
 const COMPLETED_GUARD_WINDOW_MS = 5 * MS_PER_MINUTE;
 const MAX_SKIPPED_ITEMS = 50;
-const REOPENABLE_RESOLUTIONS: readonly Resolution[] = [Resolution.ReviewCompleted, Resolution.Failed, Resolution.Skipped] as const;
+const REOPENABLE_RESOLUTIONS: readonly Resolution[] = [Resolution.ReviewCompleted, Resolution.Failed, Resolution.Skipped, Resolution.Excluded] as const;
+const REQUEUEABLE_RESOLUTIONS: readonly string[] = [Resolution.PermanentlyRefused, Resolution.Excluded];
 const ACTIVE_STATUSES: readonly QueueStatus[] = [QueueStatus.pending, QueueStatus.retriggered] as const;
 
 @injectable()
@@ -118,6 +119,7 @@ export class QueueRepository extends BasePrismaRepository {
             status: QueueStatus.pending,
             resolution: null,
             resolved_at: null,
+            attempts: 0,
             pr_title: prTitle,
             source_comment_run_id: data.coderabbitRunId ?? null,
             cooldown_until: data.cooldownUntil ?? null,
@@ -329,6 +331,7 @@ export class QueueRepository extends BasePrismaRepository {
               status: QueueStatus.pending,
               resolution: null,
               resolved_at: null,
+              attempts: 0,
               pr_title: prTitle,
               source_comment_run_id: data.coderabbitRunId ?? null,
               cooldown_until: data.cooldownUntil ?? null,
@@ -421,9 +424,10 @@ export class QueueRepository extends BasePrismaRepository {
     return changed;
   }
 
-  // Resolves whatever active item the PR holds, so a refusal clears the queue entry
-  // that a retrigger loop would otherwise keep alive. Returns the number of rows changed.
-  async markResolvedByPullRequestId(pullRequestId: number, resolution: Resolution, tx: Prisma.TransactionClient): Promise<number> {
+  // Resolves whatever active item the PR holds, so a refusal or an exclusion clears the
+  // queue entry that a retrigger loop would otherwise keep alive. Returns the number of
+  // rows changed. The startup sweep passes an undefined transaction.
+  async markResolvedByPullRequestId(pullRequestId: number, resolution: Resolution, tx: Prisma.TransactionClient | undefined): Promise<number> {
     const result = await this.client(tx).reviewQueue.updateMany({
       where: { pull_request_id: pullRequestId, status: { in: [...ACTIVE_STATUSES] } },
       data: { status: QueueStatus.resolved, resolution, resolved_at: new Date() },
@@ -502,9 +506,9 @@ export class QueueRepository extends BasePrismaRepository {
     });
   }
 
-  // Returns a permanently-refused item to pending with a fresh attempt budget, so an
-  // operator can retry the PR once the refusal cause is cleared. Throws when the item
-  // does not exist, or when it is not resolved as a permanent refusal.
+  // Returns a permanently-refused or excluded item to pending with a fresh attempt
+  // budget, so an operator can retry the PR once the cause is cleared. Throws when the
+  // item does not exist, or when it is not resolved as one of those two states.
   async requeueByUuid(uuid: string, tx: Prisma.TransactionClient): Promise<QueueItem> {
     const db = this.client(tx);
     const row = await db.reviewQueue.findUnique({ where: { uuid } });
@@ -515,10 +519,10 @@ export class QueueRepository extends BasePrismaRepository {
         details: { uuid },
       });
     }
-    if (row.status !== QueueStatus.resolved || row.resolution !== Resolution.PermanentlyRefused) {
+    if (row.status !== QueueStatus.resolved || row.resolution === null || !REQUEUEABLE_RESOLUTIONS.includes(row.resolution)) {
       throw new RabbitMaximizerError({
-        code: RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_PERMANENTLY_REFUSED,
-        message: `Queue item ${uuid} is not resolved as a permanently-refused review`,
+        code: RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_REQUEUEABLE,
+        message: `Queue item ${uuid} is not resolved as a permanently-refused or excluded review`,
         functionName: 'QueueRepository.requeueByUuid',
         details: { uuid, status: row.status, resolution: row.resolution },
       });
@@ -543,7 +547,7 @@ export class QueueRepository extends BasePrismaRepository {
       await db.queueOrder.create({ data: { queue_item_id: row.id } });
     }
 
-    this.log.info({ fn: 'QueueRepository.requeueByUuid', uuid, id: row.id }, 'Re-queued a permanently-refused item as pending');
+    this.log.info({ fn: 'QueueRepository.requeueByUuid', uuid, id: row.id }, 'Re-queued a permanently-refused or excluded item as pending');
     return this.mapper.fromReviewQueue(updated);
   }
 
