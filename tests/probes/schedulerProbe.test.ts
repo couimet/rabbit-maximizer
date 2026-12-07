@@ -45,6 +45,35 @@ describe('SchedulerProbe', () => {
     });
   });
 
+  describe('tickSkippedScanInFlight', () => {
+    it('logs debug with the scan age and the retry wait', () => {
+      const scanAgeMs = getUniqueInt();
+      const retryAfterMs = getUniqueInt();
+      const probe = createProbe();
+
+      probe.tickSkippedScanInFlight(scanAgeMs, retryAfterMs);
+
+      expect(logger.debug).toHaveBeenCalledWith(
+        { fn: 'SchedulerProbe.tickSkippedScanInFlight', scanAgeMs, retryAfterMs },
+        'Tick deferred: a detection poll is in flight',
+      );
+    });
+  });
+
+  describe('tickProceedingPastStaleScan', () => {
+    it('logs info with the scan age', () => {
+      const scanAgeMs = getUniqueInt();
+      const probe = createProbe();
+
+      probe.tickProceedingPastStaleScan(scanAgeMs);
+
+      expect(logger.info).toHaveBeenCalledWith(
+        { fn: 'SchedulerProbe.tickProceedingPastStaleScan', scanAgeMs },
+        'Detection poll marker is stale; proceeding with selection',
+      );
+    });
+  });
+
   describe('staleRetriggeredResolved', () => {
     it('logs info with count', () => {
       const probe = createProbe();

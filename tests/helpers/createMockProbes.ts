@@ -168,6 +168,8 @@ export interface MockSchedulerProbe {
   tickSkippedAwaitingAcknowledgement: jest.Mock<any>;
   tickSkippedCooldown: jest.Mock<any>;
   tickSkippedRateLimit: jest.Mock<any>;
+  tickSkippedScanInFlight: jest.Mock<any>;
+  tickProceedingPastStaleScan: jest.Mock<any>;
   retriggerSkipped: jest.Mock<any>;
   headAlreadyReviewed: jest.Mock<any>;
   noItemsDue: jest.Mock<any>;
@@ -191,6 +193,8 @@ export const createMockSchedulerProbe = (): MockSchedulerProbe => ({
   tickSkippedAwaitingAcknowledgement: jest.fn<any>(),
   tickSkippedCooldown: jest.fn<any>(),
   tickSkippedRateLimit: jest.fn<any>(),
+  tickSkippedScanInFlight: jest.fn<any>(),
+  tickProceedingPastStaleScan: jest.fn<any>(),
   retriggerSkipped: jest.fn<any>(),
   headAlreadyReviewed: jest.fn<any>(),
   noItemsDue: jest.fn<any>(),

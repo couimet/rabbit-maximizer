@@ -31,7 +31,7 @@ Only `pending` and `retriggered` items are active: they appear in the queue orde
 
 Sources: [`detectorPoll`](../src/detectorPoll.ts), [`prScanner`](../src/prScanner.ts), [`DirectCommentChecker`](../src/DirectCommentChecker.ts), [`HeadDriftRecoverer`](../src/HeadDriftRecoverer.ts), [`coderabbitGitHubClient`](../src/github/coderabbitGitHubClient.ts), [`CoderabbitCommentClassifier`](../src/github/CoderabbitCommentClassifier.ts), [`CoderabbitMarkers`](../src/github/CoderabbitMarkers.ts), [`findPhrase`](../src/utils/findPhrase.ts).
 
-Detection runs on a fixed poll interval (`POLL_INTERVAL_SEC`). Each tick walks: PR scan, stale-PR recovery, direct comment check, head-drift sweep, comment search, acknowledgement polling of every open PR that waits for a reply, then records the earliest next review availability.
+Detection runs on a fixed poll interval (`POLL_INTERVAL_SEC`). Each tick walks: PR scan, stale-PR recovery, direct comment check, head-drift sweep, comment search, acknowledgement polling of every open PR that waits for a reply, then records the earliest next review availability. The tick records its start in `system_state` under `last_poll_started_at` before its first GitHub call and records its completion under `last_poll_completed_at` in a finally block, so every early return settles the marker.
 
 <a id="br-2-1"></a>
 
@@ -194,7 +194,8 @@ The scheduler runs on `SCHEDULER_TICK_INTERVAL_SEC` and triggers at most one ite
 3. Pause — while the scheduler is paused, the tick stops before any selection or trigger.
 4. Awaiting-acknowledgement hold — while the oldest outstanding request on an open PR is younger than `SCHEDULER_RETRIGGER_SPACING_SEC`, the tick stops. This is the global spacing rule: no new request while a prior request may still be being processed.
 5. Account cooldown — while the recorded next-review-available time is in the future, the tick stops.
-6. Select and trigger one item.
+6. Detection-poll hold — while a detection poll started and has not completed, the tick stops before selection. The hold ends after `SCHEDULER_STALE_SCAN_MULTIPLIER` times the poll interval, so a poll that died cannot stop the scheduler.
+7. Select and trigger one item.
 
 <a id="br-4-1"></a>
 
@@ -541,6 +542,7 @@ All keys are environment variables. Defaults are stated; validation invariants f
 | `SCHEDULER_RETRY_BACKOFF_BASE_SEC`                                               | Base of the exponential failure backoff                                                                           | 60                                                                |
 | `SCHEDULER_RETRY_BACKOFF_MAX_SEC`                                                | Cap of the exponential failure backoff                                                                            | 3600                                                              |
 | `REVIEW_DETECTION_LOOKBACK_SEC`                                                  | Lookback window for the reviews-API fallback                                                                      | 7200                                                              |
+| `SCHEDULER_STALE_SCAN_MULTIPLIER`                                                | Multiplier for the poll interval that bounds the wait for an in-flight detection poll                             | 4                                                                 |
 | `SCHEDULER_STALE_TICK_MULTIPLIER`                                                | Multiplier for the dashboard staleness signal                                                                     | 4                                                                 |
 | `DETECTION_MODE`                                                                 | `poll` or `webhook`; the app runs the poll detector                                                               | `poll`                                                            |
 | `WEBHOOK_SECRET`, `TUNNEL_URL`                                                   | Required when `DETECTION_MODE=webhook`                                                                            | Unset                                                             |

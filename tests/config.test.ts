@@ -1,7 +1,7 @@
 import { type Config, config, describeRepoFilter, exitWithConfigErrors, parseConfig } from '../src/config.js';
 import { RabbitMaximizerError, RabbitMaximizerErrorCodes } from '../src/errors/index.js';
 
-import { getRandomString } from '@couimet/dynamic-testing';
+import { getRandomString, getUniqueInt } from '@couimet/dynamic-testing';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('parseConfig', () => {
@@ -132,6 +132,14 @@ describe('parseConfig', () => {
     const result = parseConfig(env(BASE, { SCHEDULER_MAX_PR_STATE_FETCHES_PER_TICK: '3' }));
 
     expect(result.value.SCHEDULER_MAX_PR_STATE_FETCHES_PER_TICK).toBe(3);
+  });
+
+  it('reads SCHEDULER_STALE_SCAN_MULTIPLIER from the environment', () => {
+    const staleScanMultiplier = getUniqueInt();
+
+    const result = parseConfig(env(BASE, { SCHEDULER_STALE_SCAN_MULTIPLIER: String(staleScanMultiplier) }));
+
+    expect(result.value.SCHEDULER_STALE_SCAN_MULTIPLIER).toBe(staleScanMultiplier);
   });
 
   it('reads MAX_DIRECT_CHECK_PRS from the environment', () => {

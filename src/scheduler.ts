@@ -3,7 +3,7 @@ import { RabbitMaximizerErrorCodes, StaleCommentRescheduledError } from './error
 import { type GitHubRateLimitGate, isPRClosedWithoutMerge, isPRMerged, type PRStateFetcher } from './github/index.js';
 import type { ProbeFactory, SchedulerProbe } from './probes/index.js';
 import type { QueueItem } from './types/index.js';
-import { computeSchedulerBackoff, isTerminalHttpStatus, MS_PER_SECOND } from './utils/index.js';
+import { classifyPollProgress, computeSchedulerBackoff, isTerminalHttpStatus, MS_PER_SECOND, PollProgress } from './utils/index.js';
 import type { Config } from './config.js';
 import { PrState, QueueStatus, Resolution, SkipReason, TriggerSource } from './domain.js';
 import { IntervalService, TYPES } from './server-domain.js';
@@ -23,6 +23,7 @@ export class Scheduler extends IntervalService {
   private readonly retriggerSpacingMs: number;
   private readonly maxRetriggerAgeMs: number;
   private readonly maxPrStateFetchesPerTick: number;
+  private readonly scanStaleAfterMs: number;
 
   /* c8 ignore start — decorator emit branches */
   constructor(
@@ -56,6 +57,7 @@ export class Scheduler extends IntervalService {
     this.retriggerSpacingMs = cfg.SCHEDULER_RETRIGGER_SPACING_SEC * MS_PER_SECOND;
     this.maxRetriggerAgeMs = cfg.SCHEDULER_MAX_RETRIGGER_AGE_SEC * MS_PER_SECOND;
     this.maxPrStateFetchesPerTick = cfg.SCHEDULER_MAX_PR_STATE_FETCHES_PER_TICK;
+    this.scanStaleAfterMs = cfg.POLL_INTERVAL_SEC * cfg.SCHEDULER_STALE_SCAN_MULTIPLIER * MS_PER_SECOND;
   }
   /* c8 ignore stop */
 
@@ -108,6 +110,21 @@ export class Scheduler extends IntervalService {
       if (this.rateLimitGate.isBlocked()) {
         probe.tickSkippedRateLimit();
         return;
+      }
+
+      const now = new Date();
+      const pollStartedAt = await this.systemState.getLastPollStartedAt(undefined);
+      const pollCompletedAt = await this.systemState.getLastPollCompletedAt(undefined);
+      const pollProgress = classifyPollProgress(pollStartedAt, pollCompletedAt, now, this.scanStaleAfterMs);
+      if (pollStartedAt !== undefined) {
+        const scanAgeMs = now.getTime() - pollStartedAt.getTime();
+        if (pollProgress === PollProgress.inFlight) {
+          probe.tickSkippedScanInFlight(scanAgeMs, this.intervalMs);
+          return;
+        }
+        if (pollProgress === PollProgress.stale) {
+          probe.tickProceedingPastStaleScan(scanAgeMs);
+        }
       }
 
       const selection = await this.selectNextEligibleItem(probe);

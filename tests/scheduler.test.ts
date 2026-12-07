@@ -532,6 +532,97 @@ describe('Scheduler', () => {
       await stop();
     });
 
+    it('defers selection while a detection poll is in flight', async () => {
+      const pollStartedAt = new Date(frozenNow.getTime() - ONE_SECOND_MS);
+      const pollCompletedAt = new Date(frozenNow.getTime() - 2 * ONE_SECOND_MS);
+      deps.systemState.getLastPollStartedAt.mockResolvedValue(pollStartedAt);
+      deps.systemState.getLastPollCompletedAt.mockResolvedValue(pollCompletedAt);
+
+      const scheduler = createScheduler();
+      const { stop } = await scheduler.start();
+
+      await awaitTick(scheduler);
+
+      expect(deps.mockProbe.tickSkippedScanInFlight).toHaveBeenCalledWith(ONE_SECOND_MS, TICK_INTERVAL_MS);
+      expect(deps.mockProbe.tickProceedingPastStaleScan).not.toHaveBeenCalled();
+      expect(deps.queueOrder.getEffectiveOrder).not.toHaveBeenCalled();
+      expect(deps.reviewTrigger.trigger).not.toHaveBeenCalled();
+      expect(deps.systemState.setLastSchedulerTickAt).toHaveBeenCalledWith(frozenNow, undefined);
+
+      await stop();
+    });
+
+    it('defers selection while a detection poll has no completed marker', async () => {
+      deps.systemState.getLastPollStartedAt.mockResolvedValue(new Date(frozenNow.getTime() - ONE_SECOND_MS));
+
+      const scheduler = createScheduler();
+      const { stop } = await scheduler.start();
+
+      await awaitTick(scheduler);
+
+      expect(deps.mockProbe.tickSkippedScanInFlight).toHaveBeenCalledWith(ONE_SECOND_MS, TICK_INTERVAL_MS);
+      expect(deps.queueOrder.getEffectiveOrder).not.toHaveBeenCalled();
+      expect(deps.reviewTrigger.trigger).not.toHaveBeenCalled();
+
+      await stop();
+    });
+
+    it('selects when no detection poll markers exist', async () => {
+      const item = pendingItem();
+      deps.queueOrder.getEffectiveOrder.mockResolvedValue([item]);
+      deps.reviewTrigger.trigger.mockResolvedValue(makeTriggerOk());
+
+      const scheduler = createScheduler();
+      const { stop } = await scheduler.start();
+
+      await awaitTick(scheduler);
+
+      expect(deps.mockProbe.tickSkippedScanInFlight).not.toHaveBeenCalled();
+      expect(deps.mockProbe.tickProceedingPastStaleScan).not.toHaveBeenCalled();
+      expect(deps.reviewTrigger.trigger).toHaveBeenCalledWith(item, 'scheduler' as any);
+
+      await stop();
+    });
+
+    it('selects when the last detection poll completed after it started', async () => {
+      const item = pendingItem();
+      deps.queueOrder.getEffectiveOrder.mockResolvedValue([item]);
+      deps.reviewTrigger.trigger.mockResolvedValue(makeTriggerOk());
+      deps.systemState.getLastPollStartedAt.mockResolvedValue(new Date(frozenNow.getTime() - 2 * ONE_SECOND_MS));
+      deps.systemState.getLastPollCompletedAt.mockResolvedValue(new Date(frozenNow.getTime() - ONE_SECOND_MS));
+
+      const scheduler = createScheduler();
+      const { stop } = await scheduler.start();
+
+      await awaitTick(scheduler);
+
+      expect(deps.mockProbe.tickSkippedScanInFlight).not.toHaveBeenCalled();
+      expect(deps.mockProbe.tickProceedingPastStaleScan).not.toHaveBeenCalled();
+      expect(deps.reviewTrigger.trigger).toHaveBeenCalledWith(item, 'scheduler' as any);
+
+      await stop();
+    });
+
+    it('selects past a stale detection poll and logs the override', async () => {
+      const item = pendingItem();
+      const staleAfterMs = deps.config.POLL_INTERVAL_SEC * deps.config.SCHEDULER_STALE_SCAN_MULTIPLIER * MS_PER_SECOND;
+      const scanAgeMs = staleAfterMs + ONE_SECOND_MS;
+      deps.queueOrder.getEffectiveOrder.mockResolvedValue([item]);
+      deps.reviewTrigger.trigger.mockResolvedValue(makeTriggerOk());
+      deps.systemState.getLastPollStartedAt.mockResolvedValue(new Date(frozenNow.getTime() - scanAgeMs));
+
+      const scheduler = createScheduler();
+      const { stop } = await scheduler.start();
+
+      await awaitTick(scheduler);
+
+      expect(deps.mockProbe.tickProceedingPastStaleScan).toHaveBeenCalledWith(scanAgeMs);
+      expect(deps.mockProbe.tickSkippedScanInFlight).not.toHaveBeenCalled();
+      expect(deps.reviewTrigger.trigger).toHaveBeenCalledWith(item, 'scheduler' as any);
+
+      await stop();
+    });
+
     it('does not back off the item when a trigger reports a rate limit', async () => {
       const item = pendingItem();
       const rateLimitError = new Error('rate limit');
