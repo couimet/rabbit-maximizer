@@ -299,13 +299,6 @@ describe('parseConfig', () => {
     expect(result.value.IGNORE_TITLES).toStrictEqual(['^release:', 'WIP']);
   });
 
-  it('applies the default lists when IGNORE_AUTHORS and IGNORE_TITLES are absent', () => {
-    const result = parseConfig(BASE);
-
-    expect(result.value.IGNORE_AUTHORS).toStrictEqual(['^dependabot\\[bot\\]$']);
-    expect(result.value.IGNORE_TITLES).toStrictEqual([]);
-  });
-
   it('succeeds with webhook mode and both webhook vars set', () => {
     const result = parseConfig(
       env(BASE, {

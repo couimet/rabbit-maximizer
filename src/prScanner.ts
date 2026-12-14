@@ -70,12 +70,19 @@ export class PrScanner {
       for (const pr of discoveredPRs) {
         try {
           const { owner, repo } = splitRepo(pr.repoFullName);
-          const headSha = await this.github.getPRHeadSha(owner, repo, pr.prNumber);
           const existing = await this.pullRequests.findByRepoAndPr(pr.repoFullName, pr.prNumber, undefined);
+          let headSha: string | undefined;
           let headCommittedAt: Date | undefined;
-          if ((existing?.head_sha ?? null) !== headSha) {
-            // One commit fetch per push: the timestamp only changes with the head.
-            headCommittedAt = new Date(await this.github.getCommitCommittedAt(owner, repo, headSha));
+          try {
+            headSha = await this.github.getPRHeadSha(owner, repo, pr.prNumber);
+            if ((existing?.head_sha ?? null) !== headSha) {
+              // One commit fetch per push: the timestamp only changes with the head.
+              headCommittedAt = new Date(await this.github.getCommitCommittedAt(owner, repo, headSha));
+            }
+          } catch (err: unknown) {
+            // The title and author refresh must still land, or ignore rules read the
+            // stale row for this scan and every scan until a later head lookup succeeds.
+            probe.caughtError(pr.repoFullName, pr.prNumber, err);
           }
           const result = await this.pullRequests.upsert(pr.repoFullName, pr.prNumber, {
             prTitle: pr.prTitle,

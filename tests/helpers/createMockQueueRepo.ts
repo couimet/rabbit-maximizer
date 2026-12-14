@@ -1,4 +1,5 @@
 import type { QueueRepository } from '../../src/db/index.js';
+import { QueueStatus } from '../../src/domain.js';
 
 import { jest } from '@jest/globals';
 
@@ -6,11 +7,13 @@ export const createMockQueueRepo = (overrides?: Partial<jest.Mocked<QueueReposit
   ({
     enqueue: jest.fn<any>(),
     existsByPullRequestId: jest.fn<any>().mockResolvedValue(false),
-    markRetriggered: jest.fn<any>(),
+    markRetriggered: jest.fn<any>().mockResolvedValue(true),
     markRetriggerSkipped: jest.fn<any>().mockResolvedValue(true),
     markResolved: jest.fn<any>(),
     markResolvedIfStillRetriggered: jest.fn<any>().mockResolvedValue(true),
     markResolvedByPullRequestId: jest.fn<any>().mockResolvedValue(1),
+    createResolved: jest.fn<any>(),
+    getStatusById: jest.fn<any>().mockResolvedValue(QueueStatus.pending),
     adoptRunIfStillRetriggered: jest.fn<any>().mockResolvedValue(true),
     reopenStaleRetriggered: jest.fn<any>().mockResolvedValue(true),
     markResolvedByUuid: jest.fn<any>().mockResolvedValue(undefined),

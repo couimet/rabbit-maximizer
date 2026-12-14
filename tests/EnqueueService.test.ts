@@ -24,6 +24,7 @@ import { type Prisma, type PrismaClient } from '@prisma/client';
 const FOR_TEST_SKIP_BODY = 'skip review by coderabbit.ai';
 const REFUSAL_PHRASE = config.CODERABBIT_REFUSAL_PHRASES[0];
 const FOR_TEST_REFUSAL_BODY = `CodeRabbit cannot review this PR ${REFUSAL_PHRASE}.`;
+const IGNORE_TITLE = '^WIP:';
 
 describe('EnqueueService', () => {
   let frozenNow: Date;
@@ -322,11 +323,38 @@ describe('EnqueueService', () => {
         );
         expect(pullRequests.setPermanentRefusalAt).toHaveBeenCalledWith(pullRequestId, tx);
         expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'permanently_refused', tx);
+        expect(queue.createResolved).not.toHaveBeenCalled();
         expect(probe.refused).toHaveBeenCalledWith(tx, REFUSAL_PHRASE);
         expect(queue.enqueue).not.toHaveBeenCalled();
         expect(probe.enqueued).not.toHaveBeenCalled();
         expect(probe.skipped).not.toHaveBeenCalled();
         expect(probe.verdictResolved).not.toHaveBeenCalled();
+      });
+
+      it('creates a resolved item when a refusal arrives with no active item', async () => {
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ body: FOR_TEST_REFUSAL_BODY });
+        const pullRequestId = getUniqueInt();
+        queue.markResolvedByPullRequestId.mockResolvedValue(0);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(pullRequests.setPermanentRefusalAt).toHaveBeenCalledWith(pullRequestId, tx);
+        expect(queue.createResolved).toHaveBeenCalledWith(
+          {
+            repo: comment.repoFullName,
+            pr: comment.prNumber,
+            prTitle: comment.prTitle,
+            sourceCommentUrl: comment.url,
+            sourceCommentId: comment.commentId,
+            pullRequestId,
+            coderabbitRunId: undefined,
+            resolution: 'permanently_refused',
+          },
+          tx,
+        );
+        expect(probe.refused).toHaveBeenCalledWith(tx, REFUSAL_PHRASE);
+        expect(queue.enqueue).not.toHaveBeenCalled();
       });
     });
 
@@ -401,6 +429,83 @@ describe('EnqueueService', () => {
 
         expect(probe.alreadyExcluded).toHaveBeenCalledWith({ field: 'author', pattern: IGNORE_AUTHOR });
         expect(probe.excluded).not.toHaveBeenCalled();
+        expect(queue.createResolved).not.toHaveBeenCalled();
+        expect(queue.enqueue).not.toHaveBeenCalled();
+      });
+
+      it('matches title rules against the detected title instead of the stored row title', async () => {
+        ignoreRules = new IgnoreRules(generateConfigData({ IGNORE_AUTHORS: [], IGNORE_TITLES: [IGNORE_TITLE] }));
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ prTitle: 'WIP: draft' });
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: getUniqueString(), title: 'Ready to merge' });
+        queue.markResolvedByPullRequestId.mockResolvedValue(1);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
+        expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'title', pattern: IGNORE_TITLE });
+        expect(queue.enqueue).not.toHaveBeenCalled();
+      });
+
+      it('enqueues when the stored title matches a rule but the detected title does not', async () => {
+        ignoreRules = new IgnoreRules(generateConfigData({ IGNORE_AUTHORS: [], IGNORE_TITLES: [IGNORE_TITLE] }));
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ prTitle: 'Ready to merge' });
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: getUniqueString(), title: 'WIP: old title' });
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(queue.markResolvedByPullRequestId).not.toHaveBeenCalled();
+        expect(probe.excluded).not.toHaveBeenCalled();
+        expect(queue.enqueue).toHaveBeenCalled();
+      });
+
+      it('resolves the active item as excluded when a stale review detection matches a rule', async () => {
+        withAuthorRule();
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ body: 'rate limited by coderabbit.ai' });
+        const reviewComment = generateCoderabbitCommentHydrationData({
+          comment_id: getUniqueInt(),
+          url: getUniqueString({ prefix: 'https://gh/' }),
+          comment_type: CodeRabbitCommentType.review_approved,
+          gh_updated_at: new Date(new Date(comment.updatedAt).getTime() + 60 * MS_PER_SECOND),
+        });
+        coderabbitComments.findCompletedReview.mockResolvedValueOnce(reviewComment);
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: IGNORE_AUTHOR, title: getUniqueString() });
+        queue.markResolvedByPullRequestId.mockResolvedValue(1);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
+        expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: IGNORE_AUTHOR });
+        expect(probe.alreadyReviewed).toHaveBeenCalledWith(reviewComment);
+        expect(coderabbitComments.upsert).toHaveBeenCalled();
+        expect(queue.enqueue).not.toHaveBeenCalled();
+      });
+
+      it('logs alreadyExcluded when a stale review detection matches a rule and no active item exists', async () => {
+        withAuthorRule();
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ body: 'rate limited by coderabbit.ai' });
+        const reviewComment = generateCoderabbitCommentHydrationData({
+          comment_id: getUniqueInt(),
+          url: getUniqueString({ prefix: 'https://gh/' }),
+          comment_type: CodeRabbitCommentType.review_approved,
+          gh_updated_at: new Date(new Date(comment.updatedAt).getTime() + 60 * MS_PER_SECOND),
+        });
+        coderabbitComments.findCompletedReview.mockResolvedValueOnce(reviewComment);
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: IGNORE_AUTHOR, title: getUniqueString() });
+        queue.markResolvedByPullRequestId.mockResolvedValue(0);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(probe.alreadyExcluded).toHaveBeenCalledWith({ field: 'author', pattern: IGNORE_AUTHOR });
+        expect(probe.excluded).not.toHaveBeenCalled();
+        expect(probe.alreadyReviewed).toHaveBeenCalledWith(reviewComment);
         expect(queue.enqueue).not.toHaveBeenCalled();
       });
 
@@ -478,6 +583,36 @@ describe('EnqueueService', () => {
         expect(queue.markResolvedByPullRequestId).toHaveBeenCalledWith(pullRequestId, 'excluded', tx);
         expect(probe.refused).not.toHaveBeenCalled();
         expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: IGNORE_AUTHOR });
+      });
+
+      it('creates an excluded item when an ignored refusal arrives with no active item', async () => {
+        withAuthorRule();
+        const svc = createService();
+        const comment = generateDetectedCommentHydrationData({ body: FOR_TEST_REFUSAL_BODY });
+        const pullRequestId = getUniqueInt();
+        pullRequests.findIgnoreRuleTarget.mockResolvedValue({ authorLogin: IGNORE_AUTHOR, title: getUniqueString() });
+        queue.markResolvedByPullRequestId.mockResolvedValue(0);
+
+        await svc.handle(comment, pullRequestId);
+
+        expect(pullRequests.setPermanentRefusalAt).toHaveBeenCalledWith(pullRequestId, tx);
+        expect(queue.createResolved).toHaveBeenCalledWith(
+          {
+            repo: comment.repoFullName,
+            pr: comment.prNumber,
+            prTitle: comment.prTitle,
+            sourceCommentUrl: comment.url,
+            sourceCommentId: comment.commentId,
+            pullRequestId,
+            coderabbitRunId: undefined,
+            resolution: 'excluded',
+          },
+          tx,
+        );
+        expect(probe.excluded).toHaveBeenCalledWith(tx, { field: 'author', pattern: IGNORE_AUTHOR });
+        expect(probe.alreadyExcluded).not.toHaveBeenCalled();
+        expect(probe.refused).not.toHaveBeenCalled();
+        expect(queue.enqueue).not.toHaveBeenCalled();
       });
     });
 

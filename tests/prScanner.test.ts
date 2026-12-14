@@ -138,7 +138,7 @@ describe('PrScanner', () => {
     });
   });
 
-  it('records a caught error when the head sha fetch fails for one PR', async () => {
+  it('records a caught error and still refreshes the PR row when the head sha fetch fails', async () => {
     const ref = generateReviewRef();
     const { prTitle, authorLogin } = getUniqueStringsNamed(['prTitle', 'authorLogin']);
     const pr: DiscoveredPR = { repoFullName: ref.repoFullName, prNumber: ref.prNumber, prTitle, authorLogin };
@@ -151,8 +151,16 @@ describe('PrScanner', () => {
     const scanner = createScanner();
     await scanner.scan();
 
-    expect(pullRequests.upsert).not.toHaveBeenCalled();
     expect(prScannerProbe.caughtError).toHaveBeenCalledWith(ref.repoFullName, ref.prNumber, apiError);
+    expect(pullRequests.upsert).toHaveBeenCalledWith(ref.repoFullName, ref.prNumber, {
+      prTitle,
+      prState: 'open',
+      authorLogin,
+      headSha: undefined,
+      headCommittedAt: undefined,
+    });
+    expect(prScannerProbe.discovered).toHaveBeenCalledWith(1, 0);
+    expect(prScannerProbe.completed).toHaveBeenCalledWith(1, 0, 0);
   });
 
   it('detects closures: updates DB PRs not in GitHub open list with correct prState and timestamps', async () => {

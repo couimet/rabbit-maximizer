@@ -8,6 +8,7 @@ import type { ProbeFactory } from '../probes/index.js';
 import { TYPES } from '../server-domain.js';
 import {
   type CommentDetails,
+  type CreateResolvedQueueItemData,
   type EnqueueData,
   type EnqueueResult,
   type PaginatedResult,
@@ -358,18 +359,20 @@ export class QueueRepository extends BasePrismaRepository {
     throw err;
   }
 
+  // Guarded on pending: an exclusion or refusal may resolve the item while the
+  // trigger waits for GitHub, and a late completion must not revive the item.
   async markRetriggered(
     id: number,
     cooldownUntil: Date,
     retriggerCommentUrl: string,
     coderabbitRunId: string | undefined,
     tx: Prisma.TransactionClient,
-  ): Promise<QueueItem> {
+  ): Promise<boolean> {
     const runId = getRunIdAttribute();
-    const row = await this.withPrismaErrorHandling(
+    const result = await this.withPrismaErrorHandling(
       () =>
-        this.client(tx).reviewQueue.update({
-          where: { id },
+        this.client(tx).reviewQueue.updateMany({
+          where: { id, status: QueueStatus.pending },
           data: {
             status: QueueStatus.retriggered,
             retriggered_at: new Date(),
@@ -383,8 +386,9 @@ export class QueueRepository extends BasePrismaRepository {
         }),
       'QueueRepository.markRetriggered',
     );
-    this.log.debug({ fn: 'QueueRepository.markRetriggered', id, cooldownUntil, retriggerCommentUrl, coderabbitRunId }, 'Marked review retriggered');
-    return this.mapper.fromReviewQueue(row);
+    const changed = result.count === 1;
+    this.log.debug({ fn: 'QueueRepository.markRetriggered', id, cooldownUntil, retriggerCommentUrl, coderabbitRunId, changed }, 'Marked review retriggered');
+    return changed;
   }
 
   async markRetriggerSkipped(id: number, reason: SkipReason, tx: Prisma.TransactionClient): Promise<boolean> {
@@ -437,6 +441,32 @@ export class QueueRepository extends BasePrismaRepository {
       'Resolved active queue items of a pull request',
     );
     return result.count;
+  }
+
+  // Records the refusal or exclusion for a PR that held no active item, so the
+  // dashboard re-queue still has a row to restore.
+  async createResolved(data: CreateResolvedQueueItemData, tx: Prisma.TransactionClient): Promise<QueueItem> {
+    const row = await this.withPrismaErrorHandling(
+      () =>
+        this.client(tx).reviewQueue.create({
+          data: {
+            pull_request_id: data.pullRequestId,
+            repo_full_name: data.repo,
+            pr_number: data.pr,
+            pr_title: data.prTitle,
+            source_comment_url: data.sourceCommentUrl,
+            source_comment_id: data.sourceCommentId,
+            source_comment_run_id: data.coderabbitRunId ?? null,
+            trigger_source: TriggerSource.scheduler,
+            status: QueueStatus.resolved,
+            resolution: data.resolution,
+            resolved_at: new Date(),
+          },
+        }),
+      'QueueRepository.createResolved',
+    );
+    this.log.debug({ fn: 'QueueRepository.createResolved', id: row.id, resolution: data.resolution }, 'Created resolved queue item');
+    return this.mapper.fromReviewQueue(row);
   }
 
   // Guard on the loaded run: a delayed adoption must not regress a newer run
@@ -611,6 +641,16 @@ export class QueueRepository extends BasePrismaRepository {
     );
     this.log.debug({ fn: 'QueueRepository.backoff', id }, 'Backoff applied');
     return this.mapper.fromReviewQueue(row);
+  }
+
+  // eslint-disable-next-line require-await
+  async getStatusById(id: number, tx?: Prisma.TransactionClient): Promise<QueueStatus | undefined> {
+    return this.enforceTx(tx, async (db) => {
+      const row = await db.reviewQueue.findUnique({ where: { id }, select: { status: true } });
+      const status = row === null ? undefined : (row.status as QueueStatus);
+      this.log.debug({ fn: 'QueueRepository.getStatusById', id, status }, 'Fetched queue item status');
+      return status;
+    });
   }
 
   // eslint-disable-next-line require-await

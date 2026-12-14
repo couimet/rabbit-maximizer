@@ -19,6 +19,7 @@ export type { CoderabbitReviewVerdict, CoderabbitReviewVerdictState } from './Co
 export type { CommentClassification } from './CommentClassification.js';
 export type { CommentDetails } from './CommentDetails.js';
 export type { CommentDiagnosis } from './CommentDiagnosis.js';
+export type { CreateResolvedQueueItemData } from './CreateResolvedQueueItemData.js';
 export type { CreateSkippedData } from './CreateSkippedData.js';
 export type { DashboardSystemState } from './DashboardSystemState.js';
 export type { DetectedComment } from './DetectedComment.js';

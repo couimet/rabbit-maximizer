@@ -1,7 +1,7 @@
 import type { CoderabbitCommentRepository, PullRequestRepository, QueueRepository, UpsertCommentData } from './db/index.js';
 import { type CoderabbitCommentClassifier, parseWaitSeconds } from './github/index.js';
 import type { ProbeFactory } from './probes/index.js';
-import { type IgnoreRuleMatch, type OnDetectedCallback } from './types/index.js';
+import { type CreateResolvedQueueItemData, type DetectedComment, type IgnoreRuleMatch, type OnDetectedCallback } from './types/index.js';
 import { extractCoderabbitRunId, isReviewVerdictState, MS_PER_SECOND } from './utils/index.js';
 import { config } from './config.js';
 import { CodeRabbitCommentType, Resolution } from './domain.js';
@@ -32,19 +32,37 @@ export class EnqueueService {
   ) {}
   /* c8 ignore stop */
 
-  private async findIgnoreMatch(pullRequestId: number): Promise<IgnoreRuleMatch | undefined> {
+  private async findIgnoreMatch(pullRequestId: number, prTitle: string): Promise<IgnoreRuleMatch | undefined> {
     if (!this.ignoreRules.hasRules()) {
       return undefined;
     }
     const target = await this.pullRequests.findIgnoreRuleTarget(pullRequestId);
-    return target === null ? undefined : this.ignoreRules.match(target);
+    return target === null ? undefined : this.ignoreRules.match({ authorLogin: target.authorLogin, title: prTitle });
+  }
+
+  private resolvedItemData(
+    comment: DetectedComment,
+    pullRequestId: number,
+    coderabbitRunId: string | undefined,
+    resolution: Resolution,
+  ): CreateResolvedQueueItemData {
+    return {
+      repo: comment.repoFullName,
+      pr: comment.prNumber,
+      prTitle: comment.prTitle,
+      sourceCommentUrl: comment.url,
+      sourceCommentId: comment.commentId,
+      pullRequestId,
+      coderabbitRunId,
+      resolution,
+    };
   }
 
   readonly handle: OnDetectedCallback = async (comment, pullRequestId) => {
     const coderabbitRunId = extractCoderabbitRunId(comment.body);
-    // The rules match the current row, so a retitle or a removed rule ends the match
-    // with no second write.
-    const ignoreMatch = await this.findIgnoreMatch(pullRequestId);
+    // Title rules match the detected title and author rules match the current row, so
+    // a retitle or a removed rule ends the match with no second write.
+    const ignoreMatch = await this.findIgnoreMatch(pullRequestId, comment.prTitle);
 
     const probe = this.probes.createDetectedProbe({
       repo_full_name: comment.repoFullName,
@@ -77,6 +95,14 @@ export class EnqueueService {
         // Latch last_seen_at even when dismissing, or the DirectCommentChecker
         // freshness gate re-detects this comment on every scan.
         await this.coderabbitComments.upsert(commentData, tx);
+        if (ignoreMatch !== undefined) {
+          const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
+          if (changed > 0) {
+            await probe.excluded(tx, ignoreMatch);
+          } else {
+            probe.alreadyExcluded(ignoreMatch);
+          }
+        }
       });
       probe.alreadyReviewed(existingReview);
       return;
@@ -96,7 +122,14 @@ export class EnqueueService {
         if (isReviewVerdictState(classification)) {
           await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
         }
-        const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
+        let changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
+        if (changed === 0 && classification === CodeRabbitCommentType.review_refused) {
+          // A refusal with no active item must still leave a re-queueable row behind
+          // the refusal mark, or the hold blocks every later comment with no dashboard
+          // action to clear it.
+          await this.queue.createResolved(this.resolvedItemData(comment, pullRequestId, coderabbitRunId, Resolution.Excluded), tx);
+          changed = 1;
+        }
         if (changed > 0) {
           await probe.excluded(tx, ignoreMatch);
         } else {
@@ -107,7 +140,12 @@ export class EnqueueService {
 
       if (classification === CodeRabbitCommentType.review_refused) {
         await this.pullRequests.setPermanentRefusalAt(pullRequestId, tx);
-        await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.PermanentlyRefused, tx);
+        const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.PermanentlyRefused, tx);
+        if (changed === 0) {
+          // Without an item the operator has no dashboard control to clear the
+          // refusal mark, so the PR would stay held with no restore path.
+          await this.queue.createResolved(this.resolvedItemData(comment, pullRequestId, coderabbitRunId, Resolution.PermanentlyRefused), tx);
+        }
         await probe.refused(tx, matchedPhrase);
         return;
       }

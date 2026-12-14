@@ -103,7 +103,7 @@ CodeRabbit stamps each comment with a Run ID that changes on every run. The maxi
 
 The operator can leave pull requests out of monitoring with two rule lists: `IGNORE_AUTHORS` matches the PR author's login, and `IGNORE_TITLES` matches the PR title. Each entry is an unanchored regular expression, so a rule matches anywhere in the value. Author rules are tested before title rules, and the first match wins. The default author rule ignores `dependabot[bot]`. CodeRabbit refuses a bot-authored pull request that has no review seat, so the rule keeps those pull requests out of the queue.
 
-The rules are re-matched at every detection against the pull request's current row, and the rules store nothing on that row. A removed rule therefore lets a later comment reopen the item with no cleanup, and a retitle stops a title rule from matching on the next detection. Two cases differ. An ignored comment that is also a permanent refusal still marks the PR refused, and only the dashboard re-queue clears that mark (BR-7-5). An ignored comment that carries a review verdict records that review, so the PR does not look unreviewed after the operator removes the rule.
+The rules are re-matched at every detection: author rules against the pull request's current row and title rules against the detected comment's title, and the rules store nothing on that row. A removed rule therefore lets a later comment reopen the item with no cleanup, and a retitle stops a title rule from matching on the next detection. A comment dismissed as already reviewed still resolves the PR's active item when a rule matches. Two cases differ. An ignored comment that is also a permanent refusal still marks the PR refused, and only the dashboard re-queue clears that mark (BR-7-5). An ignored comment that carries a review verdict records that review, so the PR does not look unreviewed after the operator removes the rule.
 
 ## 3. Enqueue
 
@@ -127,7 +127,7 @@ A comment that is also a permanent refusal still records the PR's refusal mark b
 
 A comment that carries a review verdict records that review before the exclusion returns, so the PR does not look unreviewed once the operator removes the rule.
 
-The exclusion records one event naming the matched field and the pattern, so the dashboard can show why a PR was left out. A match on a PR that holds no active item records nothing and logs only.
+The exclusion records one event naming the matched field and the pattern, so the dashboard can show why a PR was left out. A match on a PR that holds no active item records nothing and logs only, except an ignored refusal: it creates a resolved `excluded` item so the dashboard re-queue can still clear the refusal mark (BR-7-5).
 
 Removing the rule does not restore the item by itself. The comment can reopen the item through the enqueue path once it changes (BR-3-4), the startup ignore-rule sweep resolves items whose rule arrived after they were enqueued (BR-6-3), and the dashboard re-queue returns an excluded item to pending (BR-7-5). A PR that carries the permanent refusal mark never enqueues or reopens an item, so an ignored refusal leaves its `excluded` state through the dashboard re-queue alone.
 
@@ -143,7 +143,7 @@ Removing the rule does not restore the item by itself. The comment can reopen th
 | `review_approved` / `review_changes_suggested` | Never enqueue — record the completed review (verdict, comment, and head sha at review time)                                             |
 | `unknown`                                      | Never reaches this point (filtered at detection)                                                                                        |
 
-A refusal resolves instead of enqueuing, because no review request can clear it. The PR is marked refused in the same step, which is what holds it out of the deleted-comment recovery path (BR-5-5). A refusal that arrives when the PR has no active item still marks the PR refused.
+A refusal resolves instead of enqueuing, because no review request can clear it. The PR is marked refused in the same step, which is what holds it out of the deleted-comment recovery path (BR-5-5). A refusal that arrives when the PR has no active item still marks the PR refused and creates a resolved `permanently_refused` item, so the dashboard re-queue can restore the PR.
 
 <a id="br-3-4"></a>
 
