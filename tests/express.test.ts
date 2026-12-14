@@ -15,6 +15,7 @@ jest.unstable_mockModule('vite', () => viteMock);
 const {
   EXPECTED_CSP_WITHOUT_UPGRADE_INSECURE_REQUESTS,
   createMockActivityListMapper,
+  createMockBootPhase,
   createMockEventRepo,
   createMockPullRequestRepo,
   createMockQueueItemEnricher,
@@ -59,9 +60,14 @@ describe('setupExpress', () => {
     if (stop) await stop();
   });
 
+  beforeEach(() => {
+    viteMock.createServer.mockResolvedValue({ middlewares: jest.fn() } as any);
+  });
+
   const start = async (servedDir: string, logger: ReturnType<typeof createMockLogger>) => {
     const app = await setupExpress({
       activityListMapper: createMockActivityListMapper(),
+      bootPhase: createMockBootPhase(),
       config: { SCHEDULER_TICK_INTERVAL_SEC: 10 } as any,
       dashboardDir: servedDir,
       eventCountsMapper: new EventCountsMapper(),
@@ -85,17 +91,23 @@ describe('setupExpress', () => {
 
   it('responds 200 on all API endpoints', async () => {
     await start(dashboardDir, createMockLogger());
-    const [summaryRes, queueRes, eventsRes, dashboardRes] = await Promise.all([
+    const [summaryRes, queueRes, eventsRes, startupRes, schedulerStateRes, eventCountsRes, trackedPrsRes] = await Promise.all([
       fetchResponse(port, '/api/summary'),
       fetchResponse(port, '/api/queue'),
       fetchResponse(port, '/api/events'),
-      fetchResponse(port, '/api/dashboard-state'),
+      fetchResponse(port, '/api/startup'),
+      fetchResponse(port, '/api/scheduler-state'),
+      fetchResponse(port, '/api/event-counts'),
+      fetchResponse(port, '/api/tracked-prs'),
     ]);
 
     expect(summaryRes.status).toBe(200);
     expect(queueRes.status).toBe(200);
     expect(eventsRes.status).toBe(200);
-    expect(dashboardRes.status).toBe(200);
+    expect(startupRes.status).toBe(200);
+    expect(schedulerStateRes.status).toBe(200);
+    expect(eventCountsRes.status).toBe(200);
+    expect(trackedPrsRes.status).toBe(200);
   });
 
   it('starts in production mode without Vite and drops the upgrade-insecure-requests CSP directive', async () => {
@@ -136,6 +148,16 @@ describe('setupExpress', () => {
     }
   });
 
+  it('warns and continues when Vite fails to start', async () => {
+    const viteError = new Error('Vite not found');
+    viteMock.createServer.mockRejectedValue(viteError);
+    const logger = createMockLogger();
+
+    await start(dashboardDir, logger);
+
+    expect(logger.warn).toHaveBeenCalledWith({ fn: 'setupExpress', error: viteError }, 'Vite dev server not available (dashboard directory may not exist yet)');
+  });
+
   it('rejects stop() when server is already closed', async () => {
     await start(dashboardDir, createMockLogger());
     await stop();
@@ -161,6 +183,7 @@ describe('setupExpress', () => {
       await expect(
         setupExpress({
           activityListMapper: createMockActivityListMapper(),
+          bootPhase: createMockBootPhase(),
           config: { SCHEDULER_TICK_INTERVAL_SEC: 10 } as any,
           dashboardDir,
           eventCountsMapper: new EventCountsMapper(),

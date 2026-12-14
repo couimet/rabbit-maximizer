@@ -39,17 +39,17 @@ export abstract class IntervalService {
     return { allowed: true };
   }
 
-  async start(): Promise<{ stop(): Promise<void> }> {
+  start(): Promise<{ stop(): Promise<void> }> {
     this.onStart();
-    await this.bootstrapTick();
-    // The interval goes in only after the bootstrap tick settles, so the gap
-    // baseline moves to the install. Otherwise a slow bootstrap reads as a late
-    // first tick and writes a warning for a gap the timer never caused.
+    // The interval is armed before the bootstrap runs, so the gap baseline is
+    // the install time. The in-flight guard suppresses every tick that lands
+    // while the bootstrap is still running.
     this.lastTickStartedAt = Date.now();
     this.intervalId = setInterval(() => {
       this.tick();
     }, this.intervalMs);
-    return { stop: () => this.stop() };
+    void this.bootstrapTick();
+    return Promise.resolve({ stop: () => this.stop() });
   }
 
   /** Subclass hook for start-logging. Called before the first tick. */
@@ -154,9 +154,10 @@ export abstract class IntervalService {
   }
 
   /**
-   * Runs the initial tick and awaits its completion so start() only returns
-   * after the first tick has settled. If a tick is already in flight, awaits
-   * it instead of starting a second concurrent one.
+   * Runs the initial tick. start() calls it without awaiting it, so the
+   * process answers requests before the first tick settles. A caller that
+   * needs the first outcome awaits this method. If a tick is already in
+   * flight, it awaits that tick instead of starting a second one.
    */
   async bootstrapTick(): Promise<void> {
     if (this.tickPromise) {

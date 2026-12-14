@@ -1,5 +1,5 @@
-import { EventHistory, GlobalErrorBanner, SummaryStats } from './components/index.js';
-import { ErrorProvider } from './context/index.js';
+import { EventHistory, GlobalErrorBanner, StartupBanner, SummaryStats } from './components/index.js';
+import { ConfigProvider, type DashboardConfig, ErrorProvider, StartupProvider } from './context/index.js';
 import { detectLocalTimezone, getTimezoneLabel, TimezoneProvider, useTimezone } from './index.js';
 
 import { useMemo, useState } from 'react';
@@ -47,6 +47,7 @@ const AppContent = () => {
       <main className="dashboard-content">
         <ErrorProvider>
           <GlobalErrorBanner />
+          <StartupBanner />
           <div role="tabpanel" id="panel-summary" aria-labelledby="tab-summary" hidden={activeTab !== 'summary'}>
             {activeTab === 'summary' && <SummaryStats />}
           </div>
@@ -64,9 +65,13 @@ const AppContent = () => {
   );
 };
 
-const App = () => (
+const App = ({ config }: { config: DashboardConfig }) => (
   <TimezoneProvider>
-    <AppContent />
+    <ConfigProvider config={config}>
+      <StartupProvider>
+        <AppContent />
+      </StartupProvider>
+    </ConfigProvider>
   </TimezoneProvider>
 );
 

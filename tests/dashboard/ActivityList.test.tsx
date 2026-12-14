@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 
-import { ActivityList, ErrorProvider, GlobalErrorBanner } from '../../dashboard/src/index.js';
-import { generateQueueItemResponseData, generateReviewRef } from '../helpers/index.js';
+import { ActivityList, ConfigProvider, ErrorProvider, GlobalErrorBanner } from '../../dashboard/src/index.js';
+import { MS_PER_DAY } from '../../src/utils/index.js';
+import { generateQueueItemResponseData, generateReviewRef, TEST_DASHBOARD_CONFIG } from '../helpers/index.js';
 
 import '@testing-library/jest-dom/jest-globals';
 import { getUuid } from '@couimet/dynamic-testing';
@@ -55,14 +56,17 @@ const mockRequeueEndpoint = (items: Record<string, unknown>[], requeueResult: ()
 
 const renderActivityList = (ui?: ReactElement) =>
   render(
-    <ErrorProvider>
-      <GlobalErrorBanner />
-      {ui ?? <ActivityList schedulerStale={false} lastSchedulerTickAt={null} />}
-    </ErrorProvider>,
+    <ConfigProvider config={TEST_DASHBOARD_CONFIG}>
+      <ErrorProvider>
+        <GlobalErrorBanner />
+        {ui ?? <ActivityList schedulerStale={false} lastSchedulerTickAt={null} />}
+      </ErrorProvider>
+    </ConfigProvider>,
   );
 
 describe('ActivityList', () => {
   afterEach(() => {
+    jest.useRealTimers();
     localStorage.clear();
   });
 
@@ -278,6 +282,33 @@ describe('ActivityList', () => {
         expect(select.value).toBe('2d');
       });
     });
+
+    it('uses the configured default duration and page size', async () => {
+      jest.useFakeTimers();
+      const fixedNow = new Date('2026-07-01T12:00:00.000Z');
+      jest.setSystemTime(fixedNow);
+      const configuredPageSize = 25;
+      mockActivityListEndpoint();
+
+      render(
+        <ConfigProvider config={{ ...TEST_DASHBOARD_CONFIG, activityDefaultDuration: '1w', activityPageSize: configuredPageSize }}>
+          <ErrorProvider>
+            <GlobalErrorBanner />
+            <ActivityList schedulerStale={false} lastSchedulerTickAt={null} />
+          </ErrorProvider>
+        </ConfigProvider>,
+      );
+
+      const expectedSince = new Date(fixedNow.getTime() - 7 * MS_PER_DAY).toISOString();
+      await waitFor(() => {
+        const select = screen.getByRole('combobox', { name: 'Activity time range' }) as HTMLSelectElement;
+        expect(select.value).toBe('1w');
+      });
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `/api/activity-list?since=${encodeURIComponent(expectedSince)}&page=1&pageSize=${configuredPageSize}`,
+        undefined,
+      );
+    });
   });
 
   describe('edge cases', () => {
@@ -459,13 +490,10 @@ describe('ActivityList', () => {
   describe('cleanup', () => {
     it('loads data after StrictMode double-invoke', async () => {
       mockActivityListEndpoint();
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <StrictMode>
-            <ActivityList schedulerStale={false} lastSchedulerTickAt={null} />
-          </StrictMode>
-        </ErrorProvider>,
+      renderActivityList(
+        <StrictMode>
+          <ActivityList schedulerStale={false} lastSchedulerTickAt={null} />
+        </StrictMode>,
       );
       await waitFor(() => expect(screen.getByText('No activity in this time window.')).toBeInTheDocument());
     });
@@ -482,12 +510,7 @@ describe('ActivityList', () => {
       const item = makeItem();
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       const tickAt = new Date().toISOString();
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={tickAt} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={tickAt} />);
 
       await waitFor(() => expect(screen.getByText(item.pr_title + ' (#' + item.pr_number + ')')).toBeInTheDocument());
       expect(screen.getByText(/Scheduler may be down/)).toBeInTheDocument();
@@ -497,12 +520,7 @@ describe('ActivityList', () => {
     it('shows "Data refreshed" line when lastUpdatedRef is set', async () => {
       const item = makeItem();
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />);
 
       await waitFor(() => expect(screen.getByText(item.pr_title + ' (#' + item.pr_number + ')')).toBeInTheDocument());
       expect(screen.getByText(/Scheduler may be down/)).toBeInTheDocument();
@@ -512,12 +530,7 @@ describe('ActivityList', () => {
     it('shows "unknown" in stale banner when lastSchedulerTickAt is null', async () => {
       const item = makeItem();
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={null} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={null} />);
 
       await waitFor(() => expect(screen.getByText(/no heartbeat for unknown/)).toBeInTheDocument());
     });
@@ -533,12 +546,7 @@ describe('ActivityList', () => {
 
     it('shows stale banner when items are empty and schedulerStale is true', async () => {
       mockActivityListEndpoint();
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />);
 
       await waitFor(() => expect(screen.getByText('No activity in this time window.')).toBeInTheDocument());
       expect(screen.getByText(/Scheduler may be down/)).toBeInTheDocument();
@@ -556,12 +564,7 @@ describe('ActivityList', () => {
         return Promise.reject(new Error('Unexpected fetch: ' + url));
       }) as unknown as typeof fetch;
 
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />);
 
       await waitFor(() => expect(screen.getByText('Loading activity list…')).toBeInTheDocument());
       expect(screen.getByText(/Scheduler may be down/)).toBeInTheDocument();
@@ -576,12 +579,7 @@ describe('ActivityList', () => {
     it('disables "Mark as resolved" button when schedulerStale is true', async () => {
       const item = makeItem();
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
-      render(
-        <ErrorProvider>
-          <GlobalErrorBanner />
-          <ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />
-        </ErrorProvider>,
-      );
+      renderActivityList(<ActivityList schedulerStale={true} lastSchedulerTickAt={new Date().toISOString()} />);
 
       await waitFor(() => expect(screen.getByText(item.pr_title + ' (#' + item.pr_number + ')')).toBeInTheDocument());
       const button = screen.getByTitle('Unavailable while scheduler is down');

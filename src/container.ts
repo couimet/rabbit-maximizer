@@ -25,6 +25,7 @@ import { DirectCommentChecker } from './DirectCommentChecker.js';
 import { EditDetector } from './EditDetector.js';
 import { TYPES } from './server-domain.js';
 import {
+  BootPhase,
   DirectCheckCap,
   EnqueueService,
   ExclusionSweeper,
@@ -67,6 +68,8 @@ container
   .bind<PrismaClient>(TYPES.PrismaClient)
   .toDynamicValue(() => createPrismaClient().$extends(softDeleteExtension({ models: { CoderabbitComment: true } })) as unknown as PrismaClient)
   .inSingletonScope();
+
+container.bind<BootPhase>(TYPES.BootPhase).to(BootPhase).inSingletonScope();
 
 container.bind<CoderabbitMarkers>(TYPES.CoderabbitMarkers).to(CoderabbitMarkers).inSingletonScope();
 

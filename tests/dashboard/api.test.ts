@@ -1,9 +1,12 @@
 import {
-  fetchDashboardState,
+  fetchEventCounts,
   fetchEvents,
   fetchQueue,
   fetchQueueOrder,
+  fetchSchedulerState,
+  fetchStartupStatus,
   fetchSummary,
+  fetchTrackedPrs,
   markResolved,
   moveQueueItems,
   moveToTop,
@@ -93,38 +96,73 @@ describe('api', () => {
     });
   });
 
-  describe('fetchDashboardState', () => {
+  describe('fetchSchedulerState', () => {
     it('returns parsed JSON on success', async () => {
-      const data = {
-        nextReviewAvailableAt: null,
-        pendingItems: [],
-        eventCounts: { detected: 0, enqueued: 0, retriggered: 0, failed: 0 },
-      };
+      const data = { lastSchedulerTickAt: null, nextReviewAvailableAt: null, paused: false, schedulerState: 'warming' };
       globalThis.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)) as unknown as typeof fetch;
-      await expect(fetchDashboardState()).resolves.toStrictEqual(data);
+      await expect(fetchSchedulerState()).resolves.toStrictEqual(data);
+      expect(globalThis.fetch).toHaveBeenCalledWith('/api/scheduler-state', undefined);
     });
 
     it('throws with body error message on failure', async () => {
       globalThis.fetch = jest.fn(() =>
         Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Server error' }) } as Response),
       ) as unknown as typeof fetch;
-      await expect(fetchDashboardState()).rejects.toThrow('Server error');
+      await expect(fetchSchedulerState()).rejects.toThrow('Server error');
+    });
+  });
+
+  describe('fetchStartupStatus', () => {
+    it('returns parsed JSON on success', async () => {
+      const data = { phase: 'starting', detail: null };
+      globalThis.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)) as unknown as typeof fetch;
+      await expect(fetchStartupStatus()).resolves.toStrictEqual(data);
+      expect(globalThis.fetch).toHaveBeenCalledWith('/api/startup', undefined);
+    });
+
+    it('throws with body error message on failure', async () => {
+      globalThis.fetch = jest.fn(() =>
+        Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Server error' }) } as Response),
+      ) as unknown as typeof fetch;
+      await expect(fetchStartupStatus()).rejects.toThrow('Server error');
+    });
+  });
+
+  describe('fetchEventCounts', () => {
+    it('returns parsed JSON on success', async () => {
+      const data = { detected: 1, enqueued: 0, retriggered: 0, failed: 0 };
+      globalThis.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)) as unknown as typeof fetch;
+      await expect(fetchEventCounts()).resolves.toStrictEqual(data);
+      expect(globalThis.fetch).toHaveBeenCalledWith('/api/event-counts', undefined);
+    });
+
+    it('appends duration query param when provided', async () => {
+      globalThis.fetch = jest.fn(() =>
+        Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ detected: 0, enqueued: 0, retriggered: 0, failed: 0 }) } as Response),
+      ) as unknown as typeof fetch;
+      await fetchEventCounts('2d');
+      expect(globalThis.fetch).toHaveBeenCalledWith('/api/event-counts?duration=2d', undefined);
     });
 
     it('throws with HTTP status when body has no error field', async () => {
       globalThis.fetch = jest.fn(() => Promise.resolve({ ok: false, status: 502, json: () => Promise.resolve({}) } as Response)) as unknown as typeof fetch;
-      await expect(fetchDashboardState()).rejects.toThrow('HTTP 502');
+      await expect(fetchEventCounts()).rejects.toThrow('HTTP 502');
+    });
+  });
+
+  describe('fetchTrackedPrs', () => {
+    it('returns parsed JSON on success', async () => {
+      const data = { data: [] };
+      globalThis.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)) as unknown as typeof fetch;
+      await expect(fetchTrackedPrs()).resolves.toStrictEqual(data);
+      expect(globalThis.fetch).toHaveBeenCalledWith('/api/tracked-prs', undefined);
     });
 
-    it('appends duration query param when provided', async () => {
-      const data = {
-        nextReviewAvailableAt: null,
-        pendingItems: [],
-        eventCounts: { detected: 0, enqueued: 0, retriggered: 0, failed: 0 },
-      };
-      globalThis.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response)) as unknown as typeof fetch;
-      await fetchDashboardState('2d');
-      expect(globalThis.fetch).toHaveBeenCalledWith('/api/dashboard-state?duration=2d', undefined);
+    it('throws with body error message on failure', async () => {
+      globalThis.fetch = jest.fn(() =>
+        Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Server error' }) } as Response),
+      ) as unknown as typeof fetch;
+      await expect(fetchTrackedPrs()).rejects.toThrow('Server error');
     });
   });
 

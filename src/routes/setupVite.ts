@@ -10,9 +10,3 @@ export const setupVite = async (app: Application, logger: Logger, port: number, 
   app.use(vite.middlewares);
   logger.info({ fn: 'setupVite', port }, 'Dashboard running with Vite HMR');
 };
-
-export const trySetupVite = (app: Application, logger: Logger, port: number, dashboardDir: string): void => {
-  setupVite(app, logger, port, dashboardDir).catch((error) => {
-    logger.warn({ fn: 'trySetupVite', error }, 'Vite dev server not available (dashboard directory may not exist yet)');
-  });
-};

@@ -108,6 +108,7 @@ describe('IntervalService', () => {
     const svc = new StubService(log);
 
     const { stop } = await svc.start();
+    await svc.bootstrapTick();
     const afterBootstrap = svc.executeTickCalls;
     expect(afterBootstrap).toBeGreaterThanOrEqual(1);
 
@@ -258,20 +259,28 @@ describe('IntervalService', () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
-  it('writes no gap line when the bootstrap tick outlives several intervals', async () => {
+  it('suppresses interval ticks while the first tick is in flight and writes no gap line', async () => {
     jest.useFakeTimers();
     const log = createMockLogger();
     const svc = new GatedService(log);
 
-    const started = svc.start();
+    const { stop } = await svc.start();
     jest.advanceTimersByTime(TICK_MS * 3);
+    await Promise.resolve();
+
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenNthCalledWith(
+      1,
+      { fn: 'IntervalService.tick', guard: 'tick-in-flight', retryAfterSec: undefined, suppressedTickCount: 1 },
+      'Interval tick suppressed',
+    );
+    expect(log.warn).toHaveBeenNthCalledWith(
+      2,
+      { fn: 'IntervalService.tick', guard: 'tick-in-flight', retryAfterSec: undefined, suppressedTickCount: 2 },
+      'Interval tick suppressed',
+    );
+
     svc.releaseGate();
-    const { stop } = await started;
-
-    jest.advanceTimersByTime(TICK_MS);
-
-    expect(log.warn).not.toHaveBeenCalled();
-
     await stop();
     jest.useRealTimers();
   });
@@ -282,6 +291,7 @@ describe('IntervalService', () => {
     const svc = new FailingService(log);
 
     await svc.start();
+    await svc.bootstrapTick();
 
     expect(log.warn).toHaveBeenCalledWith({ fn: 'IntervalService.tick', error: TICK_ERROR }, 'executeTick threw; continuing');
     expect(svc['stopped']).toBe(false);
@@ -306,6 +316,7 @@ describe('IntervalService', () => {
     const svc = new CapturingService(log);
 
     await svc.start();
+    await svc.bootstrapTick();
     const firstRequestId = svc.capturedRequestId;
 
     jest.advanceTimersByTime(TICK_MS);
@@ -351,21 +362,17 @@ describe('IntervalService', () => {
     expect(bootstrapped).toBe(true);
   });
 
-  it('start awaits the initial tick before setting up the interval', async () => {
+  it('returns from start while the initial tick is still in flight', async () => {
     const log = createMockLogger();
     const svc = new GatedService(log);
 
-    const startPromise = svc.start();
-    let startSettled = false;
-    void startPromise.then(() => {
-      startSettled = true;
-    });
-    await Promise.resolve();
-    expect(startSettled).toBe(false);
+    const { stop } = await svc.start();
+
+    expect(svc['tickPromise']).not.toBeNull();
 
     svc.releaseGate();
-    const { stop } = await startPromise;
     await stop();
+    expect(svc['tickPromise']).toBeNull();
   });
 
   it('stop awaits an in-flight tick before calling onStop', async () => {

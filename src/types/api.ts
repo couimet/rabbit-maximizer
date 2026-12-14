@@ -6,7 +6,9 @@ export type QueueItemResponse = components['schemas']['QueueItem'];
 export type EventEntryResponse = components['schemas']['EventEntry'];
 export type EventCountsResponse = components['schemas']['EventCounts'];
 
-export type DashboardStateResponse = components['schemas']['DashboardState'];
+export type SchedulerStateResponse = components['schemas']['SchedulerStateResponse'];
+export type StartupStatusResponse = components['schemas']['StartupStatus'];
+export type TrackedPrsResponse = components['schemas']['TrackedPrsResponse'];
 export type SummaryResponse = components['schemas']['Summary'];
 export type PaginatedQueueResponse = components['schemas']['PaginatedQueue'];
 export type PaginatedEventsResponse = components['schemas']['PaginatedEvents'];

@@ -27,6 +27,7 @@ export { parseRepoFilter } from './parseRepoFilter.js';
 export { classifyPollProgress, PollProgress } from './pollProgress.js';
 export type { Duration } from './resolveDurationSince.js';
 export { DEFAULT_DURATION, DURATION_OPTIONS, resolveDurationSince } from './resolveDurationSince.js';
+export { classifySchedulerState, SchedulerState } from './schedulerState.js';
 export { secondaryLimitWaitSec } from './secondaryLimitWaitSec.js';
 export { shortGitSha } from './shortGitSha.js';
 export { shouldReopenStaleRetriggered } from './shouldReopenStaleRetriggered.js';

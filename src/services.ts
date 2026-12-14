@@ -7,6 +7,7 @@
  * the resolver guard stays quiet, but a service reaches the container config
  * and the whole server vocabulary.
  */
+export { BootPhase } from './BootPhase.js';
 export { PollDetector } from './detectorPoll.js';
 export { DirectCheckCap } from './DirectCheckCap.js';
 export { DirectCommentChecker } from './DirectCommentChecker.js';

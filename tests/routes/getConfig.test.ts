@@ -42,6 +42,11 @@ describe('getConfig', () => {
     const res = await fetch(`http://[::1]:${port}/api/config`);
     expect(res.status).toBe(StatusCodes.OK);
     expect(await res.json()).toStrictEqual({
+      dashboardActivityDefaultDuration: config.DASHBOARD_ACTIVITY_DEFAULT_DURATION,
+      dashboardActivityPageSize: config.DASHBOARD_ACTIVITY_PAGE_SIZE,
+      dashboardPollIntervalSec: config.DASHBOARD_POLL_INTERVAL_SEC,
+      dashboardRelativeTimeRefreshSec: config.DASHBOARD_RELATIVE_TIME_REFRESH_SEC,
+      dashboardStartupPollIntervalSec: config.DASHBOARD_STARTUP_POLL_INTERVAL_SEC,
       pauseNotificationInitialDelaySec: config.PAUSE_NOTIFICATION_INITIAL_DELAY_SEC,
       pauseNotificationRepeatIntervalSec: config.PAUSE_NOTIFICATION_REPEAT_INTERVAL_SEC,
       schedulerStaleThresholdMs: schedulerStaleThresholdMs,
@@ -51,7 +56,16 @@ describe('getConfig', () => {
   it('returns configured values when non-default', async () => {
     const customInitialDelaySec = 60;
     const customRepeatIntervalSec = 10;
+    const customDashboardPollIntervalSec = 15;
+    const customDashboardStartupPollIntervalSec = 2;
+    const customDashboardActivityPageSize = 25;
+    const customDashboardRelativeTimeRefreshSec = 45;
     const config = generateConfigData({
+      DASHBOARD_ACTIVITY_DEFAULT_DURATION: '1w',
+      DASHBOARD_ACTIVITY_PAGE_SIZE: customDashboardActivityPageSize,
+      DASHBOARD_POLL_INTERVAL_SEC: customDashboardPollIntervalSec,
+      DASHBOARD_RELATIVE_TIME_REFRESH_SEC: customDashboardRelativeTimeRefreshSec,
+      DASHBOARD_STARTUP_POLL_INTERVAL_SEC: customDashboardStartupPollIntervalSec,
       PAUSE_NOTIFICATION_INITIAL_DELAY_SEC: customInitialDelaySec,
       PAUSE_NOTIFICATION_REPEAT_INTERVAL_SEC: customRepeatIntervalSec,
     });
@@ -60,6 +74,11 @@ describe('getConfig', () => {
     const res = await fetch(`http://[::1]:${port}/api/config`);
     expect(res.status).toBe(StatusCodes.OK);
     expect(await res.json()).toStrictEqual({
+      dashboardActivityDefaultDuration: '1w',
+      dashboardActivityPageSize: customDashboardActivityPageSize,
+      dashboardPollIntervalSec: customDashboardPollIntervalSec,
+      dashboardRelativeTimeRefreshSec: customDashboardRelativeTimeRefreshSec,
+      dashboardStartupPollIntervalSec: customDashboardStartupPollIntervalSec,
       pauseNotificationInitialDelaySec: customInitialDelaySec,
       pauseNotificationRepeatIntervalSec: customRepeatIntervalSec,
       schedulerStaleThresholdMs: schedulerStaleThresholdMs,

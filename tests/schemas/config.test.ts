@@ -3,6 +3,11 @@ import { type Config, ConfigSchema } from '../../src/schemas/index.js';
 import { getRandomString } from '@couimet/dynamic-testing';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
+const DEFAULT_DASHBOARD_ACTIVITY_DEFAULT_DURATION = '2d';
+const DEFAULT_DASHBOARD_ACTIVITY_PAGE_SIZE = 50;
+const DEFAULT_DASHBOARD_POLL_INTERVAL_SEC = 30;
+const DEFAULT_DASHBOARD_RELATIVE_TIME_REFRESH_SEC = 60;
+const DEFAULT_DASHBOARD_STARTUP_POLL_INTERVAL_SEC = 1;
 const DEFAULT_PAUSE_NOTIFICATION_INITIAL_DELAY_SEC = 1800;
 const DEFAULT_PAUSE_NOTIFICATION_REPEAT_INTERVAL_SEC = 900;
 const DEFAULT_MAX_DIRECT_CHECK_PRS = 125;
@@ -42,6 +47,11 @@ describe('ConfigSchema', () => {
       CODERABBIT_PHRASES_REFUSAL: DEFAULT_CODERABBIT_PHRASES_REFUSAL,
       CODERABBIT_PHRASES_SKIP: DEFAULT_CODERABBIT_PHRASES_SKIP,
       CODERABBIT_PHRASES_WALKTHROUGH: DEFAULT_CODERABBIT_PHRASES_WALKTHROUGH,
+      DASHBOARD_ACTIVITY_DEFAULT_DURATION: DEFAULT_DASHBOARD_ACTIVITY_DEFAULT_DURATION,
+      DASHBOARD_ACTIVITY_PAGE_SIZE: DEFAULT_DASHBOARD_ACTIVITY_PAGE_SIZE,
+      DASHBOARD_POLL_INTERVAL_SEC: DEFAULT_DASHBOARD_POLL_INTERVAL_SEC,
+      DASHBOARD_RELATIVE_TIME_REFRESH_SEC: DEFAULT_DASHBOARD_RELATIVE_TIME_REFRESH_SEC,
+      DASHBOARD_STARTUP_POLL_INTERVAL_SEC: DEFAULT_DASHBOARD_STARTUP_POLL_INTERVAL_SEC,
       DETECTION_MODE: 'poll' as const,
       GITHUB_API_TIMEOUT_SEC: 10,
       GITHUB_PAT: githubPat,
@@ -121,6 +131,55 @@ describe('ConfigSchema', () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.SCHEDULER_STALE_SCAN_MULTIPLIER).toBe(DEFAULT_SCHEDULER_STALE_SCAN_MULTIPLIER);
+    }
+  });
+
+  it('applies default DASHBOARD_ACTIVITY_DEFAULT_DURATION when missing', () => {
+    const { DASHBOARD_ACTIVITY_DEFAULT_DURATION: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.DASHBOARD_ACTIVITY_DEFAULT_DURATION).toBe(DEFAULT_DASHBOARD_ACTIVITY_DEFAULT_DURATION);
+    }
+  });
+
+  it('rejects an invalid DASHBOARD_ACTIVITY_DEFAULT_DURATION', () => {
+    expect(ConfigSchema.safeParse({ ...BASE, DASHBOARD_ACTIVITY_DEFAULT_DURATION: '10d' }).success).toBe(false);
+  });
+
+  it('applies default DASHBOARD_ACTIVITY_PAGE_SIZE when missing', () => {
+    const { DASHBOARD_ACTIVITY_PAGE_SIZE: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.DASHBOARD_ACTIVITY_PAGE_SIZE).toBe(DEFAULT_DASHBOARD_ACTIVITY_PAGE_SIZE);
+    }
+  });
+
+  it('applies default DASHBOARD_RELATIVE_TIME_REFRESH_SEC when missing', () => {
+    const { DASHBOARD_RELATIVE_TIME_REFRESH_SEC: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.DASHBOARD_RELATIVE_TIME_REFRESH_SEC).toBe(DEFAULT_DASHBOARD_RELATIVE_TIME_REFRESH_SEC);
+    }
+  });
+
+  it('applies default DASHBOARD_POLL_INTERVAL_SEC when missing', () => {
+    const { DASHBOARD_POLL_INTERVAL_SEC: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.DASHBOARD_POLL_INTERVAL_SEC).toBe(DEFAULT_DASHBOARD_POLL_INTERVAL_SEC);
+    }
+  });
+
+  it('applies default DASHBOARD_STARTUP_POLL_INTERVAL_SEC when missing', () => {
+    const { DASHBOARD_STARTUP_POLL_INTERVAL_SEC: _, ...rest } = BASE;
+    const result = ConfigSchema.safeParse(rest);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.DASHBOARD_STARTUP_POLL_INTERVAL_SEC).toBe(DEFAULT_DASHBOARD_STARTUP_POLL_INTERVAL_SEC);
     }
   });
 
