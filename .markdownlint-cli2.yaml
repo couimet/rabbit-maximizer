@@ -9,6 +9,10 @@ config:
 ignores:
   - '.history/**'
   - '.claude-work/**'
+  # Captured CodeRabbit comment and review bodies. The corpus tests assert
+  # phrase offsets against them verbatim, so a reformat would move every offset.
+  - 'tests/fixtures/coderabbit-bodies/**'
+  - 'tests/fixtures/coderabbit-review-bodies/**'
 
 # MD033/no-inline-html: disabled for CLAUDE.md (custom XML rule tags)
 # and README.md (logo alignment HTML). Everything else is still checked.

@@ -74,7 +74,7 @@ export class EnqueueService {
     });
     await probe.detected();
 
-    const { classification, matchedPhrase } = this.classifier.classify(comment.body);
+    const { classification, matchedPhrase, matchedOffset } = this.classifier.classify(comment.body);
     const commentData: UpsertCommentData = {
       comment_id: comment.commentId,
       pull_request_id: pullRequestId,
@@ -146,13 +146,13 @@ export class EnqueueService {
           // refusal mark, so the PR would stay held with no restore path.
           await this.queue.createResolved(this.resolvedItemData(comment, pullRequestId, coderabbitRunId, Resolution.PermanentlyRefused), tx);
         }
-        await probe.refused(tx, matchedPhrase);
+        await probe.refused(tx, matchedPhrase, matchedOffset);
         return;
       }
 
       if (isReviewVerdictState(classification)) {
         await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
-        await probe.verdictResolved(tx, classification);
+        await probe.verdictResolved(tx, classification, matchedPhrase, matchedOffset);
         return;
       }
 
@@ -184,7 +184,7 @@ export class EnqueueService {
         } else {
           probe.alreadyQueued();
         }
-        await probe.skipped(tx);
+        await probe.skipped(tx, matchedPhrase, matchedOffset);
         return;
       }
 

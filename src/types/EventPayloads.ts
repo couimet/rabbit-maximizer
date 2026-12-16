@@ -32,6 +32,10 @@ export interface CoderabbitReviewApprovedPayload {
   readonly verdict_state?: CoderabbitReviewVerdictState;
   readonly detected_via?: ReviewDetectionMethod;
   readonly coderabbit_run_id?: string;
+  /** The configured verdict phrase the body holds. Absent when the reviews API found the review. */
+  readonly matched_phrase?: string;
+  /** Zero-based index of the matched phrase in the body. Absent on rows that predate the offset. */
+  readonly matched_offset?: number;
 }
 
 export interface CoderabbitReviewChangesSuggestedPayload {
@@ -40,19 +44,30 @@ export interface CoderabbitReviewChangesSuggestedPayload {
   readonly verdict_state?: CoderabbitReviewVerdictState;
   readonly detected_via?: ReviewDetectionMethod;
   readonly coderabbit_run_id?: string;
+  /** The configured verdict phrase the body holds. Absent when the reviews API found the review. */
+  readonly matched_phrase?: string;
+  /** Zero-based index of the matched phrase in the body. Absent on rows that predate the offset. */
+  readonly matched_offset?: number;
 }
 
 export interface CoderabbitReviewRefusedPayload {
   readonly source_ts: Date;
   readonly comment_url: string;
   readonly matched_phrase: string;
+  /** Zero-based index of the matched phrase in the body. Absent on rows that predate the offset. */
+  readonly matched_offset?: number;
   readonly coderabbit_run_id?: string;
 }
 
 export interface CoderabbitReviewSkippedPayload {
   readonly source_ts: Date;
   readonly comment_url: string;
-  readonly skip_reason: string;
+  /** The configured phrase that decided the skip. Absent on rows that predate the configurable phrases. */
+  readonly matched_phrase?: string;
+  /** Zero-based index of the matched phrase in the body. Absent on rows that predate the offset. */
+  readonly matched_offset?: number;
+  /** Legacy free-text reason. Rows written before the phrases became configurable carry it. */
+  readonly skip_reason?: string;
   readonly coderabbit_run_id?: string;
 }
 

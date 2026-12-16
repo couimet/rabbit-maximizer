@@ -20,7 +20,7 @@ describe('EditDetector', () => {
 
   beforeEach(() => {
     refusalPhrase = getUniqueString({ prefix: 'refusal-phrase-' });
-    classifier = createCoderabbitCommentClassifier({ CODERABBIT_REFUSAL_PHRASES: [refusalPhrase] });
+    classifier = createCoderabbitCommentClassifier({ CODERABBIT_PHRASES_REFUSAL: [refusalPhrase] });
   });
 
   it('returns fallback when no matching coderabbit comment exists', async () => {
