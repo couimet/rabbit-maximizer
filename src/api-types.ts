@@ -798,7 +798,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Item is not resolved as a permanent CodeRabbit refusal */
+      /** @description Item is not resolved as a permanently-refused or excluded review */
       409: {
         headers: {
           [name: string]: unknown;
