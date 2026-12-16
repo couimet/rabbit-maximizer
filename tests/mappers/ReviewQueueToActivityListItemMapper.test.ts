@@ -96,6 +96,23 @@ describe('ReviewQueueToActivityListItemMapper', () => {
     expect(result.last_activity_at).toBe(newerIso);
   });
 
+  it('ignores bookkeeping timestamps when computing last_activity_at', async () => {
+    const created = getUniqueDate();
+    const later = new Date(created.getTime() + ONE_DAY_MS);
+    const item = generateQueueItemHydrationData({
+      created_at: created,
+      resolved_at: undefined,
+      failed_at: undefined,
+      retriggered_at: undefined,
+      last_skipped_at: later,
+      updated_at: later,
+    });
+
+    const [result] = await mapper.mapToList([item]);
+
+    expect(result.last_activity_at).toBe(created.toISOString());
+  });
+
   it('picks failed_at when it is the most recent', async () => {
     const older = getUniqueDate();
     const newer = new Date(older.getTime() + ONE_DAY_MS);

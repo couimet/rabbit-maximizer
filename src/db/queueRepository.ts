@@ -15,7 +15,7 @@ import {
   type QueueItem,
   type ReopenStaleRetriggeredOptions,
 } from '../types/index.js';
-import { MS_PER_MINUTE, MS_PER_SECOND, nullToUndefined, shouldReopenStaleRetriggered } from '../utils/index.js';
+import { MS_PER_MINUTE, MS_PER_SECOND, nullToUndefined, shouldReopenStaleRetriggered, toSqlDateTime } from '../utils/index.js';
 
 import type { Logger } from '@couimet/logger-contract';
 import { Prisma, type PrismaClient, type ReviewQueue } from '@prisma/client';
@@ -32,6 +32,29 @@ const REOPENABLE_RESOLUTIONS: readonly Resolution[] = [
 ] as const;
 const REQUEUEABLE_RESOLUTIONS: readonly string[] = [Resolution.PermanentlyRefused, Resolution.Excluded];
 const ACTIVE_STATUSES: readonly QueueStatus[] = [QueueStatus.pending, QueueStatus.retriggered] as const;
+const REVIEW_QUEUE_TABLE = 'review_queue';
+const ACTIVITY_AT_SQL =
+  'max(COALESCE(julianday(resolved_at), 0), COALESCE(julianday(failed_at), 0), COALESCE(julianday(retriggered_at), 0), COALESCE(julianday(created_at), 0))';
+const ACTIVITY_LIST_COUNT_SQL = `
+  SELECT COUNT(*) AS count
+  FROM ${REVIEW_QUEUE_TABLE}
+  WHERE ${ACTIVITY_AT_SQL} >= julianday(?)
+`;
+const ACTIVITY_LIST_IDS_SQL = `
+  SELECT id
+  FROM ${REVIEW_QUEUE_TABLE}
+  WHERE ${ACTIVITY_AT_SQL} >= julianday(?)
+  ORDER BY ${ACTIVITY_AT_SQL} DESC, id DESC
+  LIMIT ? OFFSET ?
+`;
+
+type ActivityCountRawRow = {
+  readonly count: number;
+};
+
+type ActivityIdRawRow = {
+  readonly id: number;
+};
 
 @injectable()
 export class QueueRepository extends BasePrismaRepository {
@@ -770,20 +793,21 @@ export class QueueRepository extends BasePrismaRepository {
   // eslint-disable-next-line require-await
   async getActivityList(since: Date, skip: number, take: number, tx?: Prisma.TransactionClient): Promise<PaginatedResult<QueueItem>> {
     return this.enforceTx(tx, async (db) => {
-      const where = { updated_at: { gte: since } };
-      const [rows, total] = await Promise.all([
-        db.reviewQueue.findMany({
-          where,
-          orderBy: { updated_at: 'desc' },
-          skip,
-          take,
-        }),
-        db.reviewQueue.count({ where }),
+      const sinceSql = toSqlDateTime(since);
+      const [countRows, idRows] = await Promise.all([
+        db.$queryRawUnsafe<ActivityCountRawRow[]>(ACTIVITY_LIST_COUNT_SQL, sinceSql),
+        db.$queryRawUnsafe<ActivityIdRawRow[]>(ACTIVITY_LIST_IDS_SQL, sinceSql, take, skip),
       ]);
+      const total = Number(countRows[0].count);
 
-      this.log.debug({ fn: 'QueueRepository.getActivityList', since, skip, take, count: rows.length, total }, 'Fetched activity list');
+      const ids = idRows.map((row) => row.id);
+      const rows = ids.length === 0 ? [] : await db.reviewQueue.findMany({ where: { id: { in: ids } } });
+      const rowsById = new Map(rows.map((row) => [row.id, row]));
+      const orderedRows = ids.map((id) => rowsById.get(id)!);
+
+      this.log.debug({ fn: 'QueueRepository.getActivityList', since, skip, take, count: orderedRows.length, total }, 'Fetched activity list');
       return {
-        items: rows.map((row) => this.mapper.fromReviewQueue(row)),
+        items: orderedRows.map((row) => this.mapper.fromReviewQueue(row)),
         total,
       };
     });

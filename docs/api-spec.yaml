@@ -625,6 +625,7 @@ components:
         last_activity_at:
           type: string
           format: date-time
+          description: Maximum of created_at, retriggered_at, failed_at, and resolved_at; /api/activity-list orders and filters by this value
       additionalProperties: false
 
     EventType:

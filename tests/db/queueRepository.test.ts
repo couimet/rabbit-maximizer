@@ -6,7 +6,7 @@ import { buildCommentUrl } from '../../src/github/index.js';
 import { ReviewQueueToQueueItemMapper } from '../../src/mappers/index.js';
 import { ProbeFactory } from '../../src/probes/index.js';
 import { TYPES } from '../../src/server-domain.js';
-import { MS_PER_SECOND } from '../../src/utils/index.js';
+import { MS_PER_SECOND, toSqlDateTime } from '../../src/utils/index.js';
 import { withTestExecutionContext } from '../external-deps/couimet/execution-context-testing/index.js';
 import {
   createMockPrismaClient,
@@ -31,6 +31,10 @@ const LOOKBACK_SEC = 2 * 60 * 60;
 const LOOKBACK_MS = LOOKBACK_SEC * MS_PER_SECOND;
 const STALE_MARGIN_MS = 1_000;
 const config = { REVIEW_DETECTION_LOOKBACK_SEC: LOOKBACK_SEC } as unknown as Config;
+const ACTIVITY_AT_SQL_EXPRESSION =
+  'max(COALESCE(julianday(resolved_at), 0), COALESCE(julianday(failed_at), 0), COALESCE(julianday(retriggered_at), 0), COALESCE(julianday(created_at), 0))';
+const ACTIVITY_LIST_COUNT_SQL = `SELECT COUNT(*) AS count FROM review_queue WHERE ${ACTIVITY_AT_SQL_EXPRESSION} >= julianday(?)`;
+const ACTIVITY_LIST_IDS_SQL = `SELECT id FROM review_queue WHERE ${ACTIVITY_AT_SQL_EXPRESSION} >= julianday(?) ORDER BY ${ACTIVITY_AT_SQL_EXPRESSION} DESC, id DESC LIMIT ? OFFSET ?`;
 
 describe('QueueRepository', () => {
   let frozenNow: Date;
@@ -3251,31 +3255,29 @@ describe('QueueRepository', () => {
   });
 
   describe('getActivityList', () => {
-    it('returns items since date ordered by updated_at desc', async () => {
+    it('returns items ordered by the event-only activity timestamp with id desc tie-break', async () => {
       const since = getUniqueDate();
-      const row1 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered, updated_at: new Date(since.getTime() + 1000) });
-      const row2 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered, updated_at: new Date(since.getTime() + 2000) });
+      const row1 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered });
+      const row2 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered });
+      const queryRawUnsafe = jest
+        .fn<any>()
+        .mockResolvedValueOnce([{ count: 2 }])
+        .mockResolvedValueOnce([{ id: row2.id }, { id: row1.id }]);
       const { prisma, reviewQueue } = createMockPrismaClient({
-        reviewQueue: {
-          findMany: createResolvedMock([row2, row1]),
-          count: createResolvedMock(2),
-        },
+        $queryRawUnsafe: queryRawUnsafe,
+        reviewQueue: { findMany: createResolvedMock([row1, row2]) },
       });
       const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
 
       const result = await sut.getActivityList(since, 0, 50);
 
-      expect(result.items).toHaveLength(2);
       expect(result.total).toBe(2);
-      expect(reviewQueue.findMany).toHaveBeenCalledWith({
-        where: { updated_at: { gte: since } },
-        orderBy: { updated_at: 'desc' },
-        skip: 0,
-        take: 50,
-      });
-      expect(reviewQueue.count).toHaveBeenCalledWith({
-        where: { updated_at: { gte: since } },
-      });
+      expect(result.items.map((item) => item.id)).toStrictEqual([row2.id, row1.id]);
+      expect(mapper.fromReviewQueue).toHaveBeenNthCalledWith(1, row2);
+      expect(mapper.fromReviewQueue).toHaveBeenNthCalledWith(2, row1);
+      expect(queryRawUnsafe).toHaveBeenNthCalledWith(1, expect.toEqualIgnoringWhitespace(ACTIVITY_LIST_COUNT_SQL), toSqlDateTime(since));
+      expect(queryRawUnsafe).toHaveBeenNthCalledWith(2, expect.toEqualIgnoringWhitespace(ACTIVITY_LIST_IDS_SQL), toSqlDateTime(since), 50, 0);
+      expect(reviewQueue.findMany).toHaveBeenCalledWith({ where: { id: { in: [row2.id, row1.id] } } });
       expect(logger.debug).toHaveBeenCalledWith(
         { fn: 'QueueRepository.getActivityList', since, skip: 0, take: 50, count: 2, total: 2 },
         'Fetched activity list',
@@ -3284,29 +3286,52 @@ describe('QueueRepository', () => {
 
     it('respects skip and take for pagination', async () => {
       const since = getUniqueDate();
-      const row1 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered, updated_at: new Date(since.getTime() + 4000) });
-      const row2 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered, updated_at: new Date(since.getTime() + 3000) });
+      const row1 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered });
+      const row2 = generateReviewQueueHydrationData({ status: QueueStatus.retriggered });
+      const queryRawUnsafe = jest
+        .fn<any>()
+        .mockResolvedValueOnce([{ count: 4 }])
+        .mockResolvedValueOnce([{ id: row1.id }, { id: row2.id }]);
       const { prisma, reviewQueue } = createMockPrismaClient({
-        reviewQueue: {
-          findMany: createResolvedMock([row1, row2]),
-          count: createResolvedMock(4),
-        },
+        $queryRawUnsafe: queryRawUnsafe,
+        reviewQueue: { findMany: createResolvedMock([row2, row1]) },
       });
       const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
 
       const result = await sut.getActivityList(since, 1, 2);
 
-      expect(result.items).toHaveLength(2);
       expect(result.total).toBe(4);
-      expect(reviewQueue.findMany).toHaveBeenCalledWith({
-        where: { updated_at: { gte: since } },
-        orderBy: { updated_at: 'desc' },
-        skip: 1,
-        take: 2,
+      expect(result.items.map((item) => item.id)).toStrictEqual([row1.id, row2.id]);
+      expect(queryRawUnsafe).toHaveBeenNthCalledWith(1, expect.toEqualIgnoringWhitespace(ACTIVITY_LIST_COUNT_SQL), toSqlDateTime(since));
+      expect(queryRawUnsafe).toHaveBeenNthCalledWith(2, expect.toEqualIgnoringWhitespace(ACTIVITY_LIST_IDS_SQL), toSqlDateTime(since), 2, 1);
+      expect(reviewQueue.findMany).toHaveBeenCalledWith({ where: { id: { in: [row1.id, row2.id] } } });
+      expect(logger.debug).toHaveBeenCalledWith(
+        { fn: 'QueueRepository.getActivityList', since, skip: 1, take: 2, count: 2, total: 4 },
+        'Fetched activity list',
+      );
+    });
+
+    it('returns an empty page without reading rows when no id matches since', async () => {
+      const since = getUniqueDate();
+      const queryRawUnsafe = jest
+        .fn<any>()
+        .mockResolvedValueOnce([{ count: 0 }])
+        .mockResolvedValueOnce([]);
+      const { prisma, reviewQueue } = createMockPrismaClient({
+        $queryRawUnsafe: queryRawUnsafe,
+        reviewQueue: { findMany: jest.fn<any>() },
       });
-      expect(reviewQueue.count).toHaveBeenCalledWith({
-        where: { updated_at: { gte: since } },
-      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const result = await sut.getActivityList(since, 0, 50);
+
+      expect(result).toStrictEqual({ items: [], total: 0 });
+      expect(reviewQueue.findMany).not.toHaveBeenCalled();
+      expect(queryRawUnsafe).toHaveBeenNthCalledWith(2, expect.toEqualIgnoringWhitespace(ACTIVITY_LIST_IDS_SQL), toSqlDateTime(since), 50, 0);
+      expect(logger.debug).toHaveBeenCalledWith(
+        { fn: 'QueueRepository.getActivityList', since, skip: 0, take: 50, count: 0, total: 0 },
+        'Fetched activity list',
+      );
     });
   });
 
