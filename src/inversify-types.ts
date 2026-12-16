@@ -44,6 +44,7 @@ export const TYPES = {
   ReviewTrigger: Symbol.for('ReviewTrigger'),
   RunIdGenerator: Symbol.for('RunIdGenerator'),
   Scheduler: Symbol.for('Scheduler'),
+  StaleCommentSweeper: Symbol.for('StaleCommentSweeper'),
   StalePrRecoverer: Symbol.for('StalePrRecoverer'),
   SystemStateRepository: Symbol.for('SystemStateRepository'),
   TrackedPrMapper: Symbol.for('TrackedPrMapper'),

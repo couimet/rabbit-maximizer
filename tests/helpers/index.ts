@@ -50,6 +50,7 @@ export type {
   MockReviewDetectorProbe,
   MockReviewRetriggerProbe,
   MockSchedulerProbe,
+  MockStaleCommentSweeperProbe,
 } from './createMockProbes.js';
 export {
   createMockDetectedProbe,
@@ -64,6 +65,7 @@ export {
   createMockReviewDetectorProbe,
   createMockReviewRetriggerProbe,
   createMockSchedulerProbe,
+  createMockStaleCommentSweeperProbe,
 } from './createMockProbes.js';
 export { createMockPrScanner } from './createMockPrScanner.js';
 export { createMockPRStateFetcher } from './createMockPRStateFetcher.js';

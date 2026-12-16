@@ -17,6 +17,7 @@ import {
   ReviewDetectorProbe,
   ReviewRetriggerProbe,
   SchedulerProbe,
+  StaleCommentSweeperProbe,
 } from './index.js';
 
 import type { Logger } from '@couimet/logger-contract';
@@ -74,6 +75,10 @@ export class ProbeFactory {
 
   createExclusionSweeperProbe(): ExclusionSweeperProbe {
     return new ExclusionSweeperProbe(this.log);
+  }
+
+  createStaleCommentSweeperProbe(): StaleCommentSweeperProbe {
+    return new StaleCommentSweeperProbe(this.log);
   }
 
   createHeadDriftProbe(): HeadDriftProbe {

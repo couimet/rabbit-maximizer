@@ -8,4 +8,6 @@ export enum CommentDetectionMethod {
   StaleRecovery = 'stale_recovery',
   /** Re-fetched from GitHub at startup for an item that already sits in the queue. */
   RefusalSweep = 'refusal_sweep',
+  /** Re-evaluated at startup from the stored coderabbit_comment row of a resolved stale_comment item. */
+  StaleCommentSweep = 'stale_comment_sweep',
 }
