@@ -89,8 +89,11 @@ const reviewVerdictReading = (payload: EventPayload): ReadingToken[] => {
   return joinTokens([commentTokenFromUrl(payload.coderabbit_comment_url, commentLabel), runId !== undefined ? text(runLabel(runId)) : undefined]);
 };
 
+/** The configured phrase that decided the classification, with the legacy skip reason as the fallback. */
+const matchedPhrase = (payload: EventPayload): string | undefined => readString(payload, 'matched_phrase') ?? readString(payload, 'skip_reason');
+
 const refusedReading = (payload: EventPayload): ReadingToken[] => {
-  const phrase = readString(payload, 'matched_phrase');
+  const phrase = matchedPhrase(payload);
   return joinTokens([phrase !== undefined ? text(phrase) : undefined, commentTokenFromUrl(payload.comment_url, sourceCommentLabel)]);
 };
 
@@ -149,8 +152,8 @@ export const summarizeEvent = (type: EventType | string, payload: EventPayload):
   if (type === EventType.coderabbit_review_changes_suggested) return reviewVerdictReading(payload);
   if (type === EventType.coderabbit_review_refused) return refusedReading(payload);
   if (type === EventType.coderabbit_review_skipped) {
-    const skipReason = readString(payload, 'skip_reason');
-    if (skipReason !== undefined) return [text(skipReason)];
+    const phrase = matchedPhrase(payload);
+    if (phrase !== undefined) return [text(phrase)];
     const comment = commentTokenFromUrl(payload.comment_url, commentLabel);
     return comment !== undefined ? [comment] : [];
   }

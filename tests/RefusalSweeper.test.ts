@@ -37,7 +37,7 @@ const buildItem = (ref: ReturnType<typeof generateReviewRef>): QueueItem =>
     source_comment_id: ref.commentId,
   });
 
-const refusalBody = (): string => `This PR was authored by a bot ${config.CODERABBIT_REFUSAL_PHRASES[0]}.`;
+const refusalBody = (): string => `This PR was authored by a bot ${config.CODERABBIT_PHRASES_REFUSAL[0]}.`;
 
 describe('RefusalSweeper', () => {
   let queue: jest.Mocked<QueueRepository>;
