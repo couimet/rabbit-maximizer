@@ -26,6 +26,7 @@ import { Container } from 'inversify';
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 const LOOKBACK_SEC = 2 * 60 * 60;
 const LOOKBACK_MS = LOOKBACK_SEC * MS_PER_SECOND;
 const STALE_MARGIN_MS = 1_000;
@@ -721,7 +722,7 @@ describe('QueueRepository', () => {
           source_comment_id: newCommentId,
           id: { not: oldRetriggered.id },
           status: 'resolved',
-          resolution: { in: ['review_completed', 'failed', 'skipped', 'excluded'] },
+          resolution: { in: ['review_completed', 'failed', 'skipped', 'excluded', 'stale_comment'] },
         },
       });
       expect(reviewQueue.update).toHaveBeenNthCalledWith(1, {
@@ -1039,6 +1040,257 @@ describe('QueueRepository', () => {
         },
         'Loop detected: same source_comment_id re-enqueued within guard window',
       );
+    });
+
+    it('reopens an edited reopenable resolved row even while its cooldown window is still active', async () => {
+      const ref = generateReviewRef();
+      const resolvedAt = new Date(frozenNow.getTime() - TEN_MINUTES_MS);
+      const commentUpdatedAt = new Date(resolvedAt.getTime() + MINUTE_MS);
+      const futureCooldownUntil = new Date(frozenNow.getTime() + THIRTY_MINUTES_MS);
+      const coderabbitRunId = getUniqueString({ prefix: 'coderabbit-run-' });
+      const existingResolved = generateReviewQueueHydrationData({
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        status: QueueStatus.resolved,
+        resolution: Resolution.StaleComment,
+        source_comment_id: ref.commentId,
+        resolved_at: resolvedAt,
+      });
+      const updatedRow = {
+        ...existingResolved,
+        status: QueueStatus.pending as const,
+        resolution: null,
+        resolved_at: null,
+        source_comment_run_id: coderabbitRunId,
+        cooldown_until: futureCooldownUntil,
+      };
+      const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: '7.8.0' });
+
+      const { prisma, reviewQueue, queueOrder } = createMockPrismaClient({
+        reviewQueue: {
+          findFirst: jest
+            .fn<any>()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(existingResolved)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(existingResolved),
+          create: jest.fn<any>().mockRejectedValue(p2002),
+          update: createResolvedMock(updatedRow),
+        },
+        queueOrder: { findUnique: createResolvedMock({ queue_item_id: existingResolved.id }) },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const { item: result, created } = await runInContext(() =>
+        sut.enqueue(
+          {
+            repo: ref.repoFullName,
+            pr: ref.prNumber,
+            prTitle: 'Re-enqueued PR title',
+            sourceCommentUrl: ref.commentUrl,
+            sourceCommentId: ref.commentId,
+            coderabbitRunId,
+            commentUpdatedAt,
+            cooldownUntil: futureCooldownUntil,
+            pullRequestId: getUniqueInt(),
+            sourceCommentType: undefined,
+          },
+          prisma as unknown as Prisma.TransactionClient,
+        ),
+      );
+
+      expect(reviewQueue.update).toHaveBeenCalledWith({
+        where: { id: existingResolved.id },
+        data: {
+          status: 'pending',
+          resolution: null,
+          resolved_at: null,
+          attempts: 0,
+          pr_title: 'Re-enqueued PR title',
+          source_comment_run_id: coderabbitRunId,
+          cooldown_until: futureCooldownUntil,
+          last_skipped_at: null,
+          last_skip_reason: null,
+          retrigger_skip_count: 0,
+        },
+      });
+      expect(queueOrder.findUnique).toHaveBeenCalledWith({ where: { queue_item_id: existingResolved.id } });
+      expect(queueOrder.create).not.toHaveBeenCalled();
+      expect(created).toBe(true);
+      expect(result).toStrictEqual(updatedRow);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('reopens an edited reopenable resolved row even inside the five-minute resolved window', async () => {
+      const ref = generateReviewRef();
+      const resolvedAt = new Date(frozenNow.getTime() - MINUTE_MS);
+      const existingResolved = generateReviewQueueHydrationData({
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        status: QueueStatus.resolved,
+        resolution: Resolution.Excluded,
+        source_comment_id: ref.commentId,
+        resolved_at: resolvedAt,
+      });
+      const updatedRow = {
+        ...existingResolved,
+        status: QueueStatus.pending as const,
+        resolution: null,
+        resolved_at: null,
+      };
+      const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: '7.8.0' });
+
+      const { prisma, reviewQueue, queueOrder } = createMockPrismaClient({
+        reviewQueue: {
+          findFirst: jest
+            .fn<any>()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(existingResolved)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(existingResolved),
+          create: jest.fn<any>().mockRejectedValue(p2002),
+          update: createResolvedMock(updatedRow),
+        },
+        queueOrder: { findUnique: createResolvedMock({ queue_item_id: existingResolved.id }) },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const { item: result, created } = await runInContext(() =>
+        sut.enqueue(
+          {
+            repo: ref.repoFullName,
+            pr: ref.prNumber,
+            prTitle: 'Re-enqueued PR title',
+            sourceCommentUrl: ref.commentUrl,
+            sourceCommentId: ref.commentId,
+            coderabbitRunId: undefined,
+            commentUpdatedAt: frozenNow,
+            pullRequestId: getUniqueInt(),
+            sourceCommentType: undefined,
+          },
+          prisma as unknown as Prisma.TransactionClient,
+        ),
+      );
+
+      expect(created).toBe(true);
+      expect(result).toStrictEqual(updatedRow);
+      expect(reviewQueue.update).toHaveBeenCalledWith({
+        where: { id: existingResolved.id },
+        data: {
+          status: 'pending',
+          resolution: null,
+          resolved_at: null,
+          attempts: 0,
+          pr_title: 'Re-enqueued PR title',
+          source_comment_run_id: null,
+          cooldown_until: null,
+          last_skipped_at: null,
+          last_skip_reason: null,
+          retrigger_skip_count: 0,
+        },
+      });
+      expect(queueOrder.findUnique).toHaveBeenCalledWith({ where: { queue_item_id: existingResolved.id } });
+      expect(queueOrder.create).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('does not reopen when the comment was not updated after resolution', async () => {
+      const ref = generateReviewRef();
+      const resolvedAt = new Date(frozenNow.getTime() - TEN_MINUTES_MS);
+      const oldResolved = generateReviewQueueHydrationData({
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        status: QueueStatus.resolved,
+        resolution: Resolution.Failed,
+        source_comment_id: ref.commentId,
+        resolved_at: resolvedAt,
+      });
+      const futureCooldownUntil = new Date(frozenNow.getTime() + THIRTY_MINUTES_MS);
+
+      const { prisma, reviewQueue } = createMockPrismaClient({
+        reviewQueue: {
+          findFirst: jest.fn<any>().mockResolvedValueOnce(null).mockResolvedValueOnce(oldResolved),
+        },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const { item: result, created } = await runInContext(() =>
+        sut.enqueue(
+          {
+            repo: ref.repoFullName,
+            pr: ref.prNumber,
+            prTitle,
+            sourceCommentUrl: ref.commentUrl,
+            sourceCommentId: ref.commentId,
+            coderabbitRunId: undefined,
+            commentUpdatedAt: new Date(resolvedAt.getTime() - MINUTE_MS),
+            cooldownUntil: futureCooldownUntil,
+            pullRequestId: getUniqueInt(),
+            sourceCommentType: undefined,
+          },
+          prisma as unknown as Prisma.TransactionClient,
+        ),
+      );
+
+      expect(created).toBe(false);
+      expect(result).toStrictEqual(oldResolved);
+      expect(reviewQueue.create).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        {
+          fn: 'EnqueueProbe.recentlyResolved',
+          repo: ref.repoFullName,
+          pr: ref.prNumber,
+          existingUuid: oldResolved.uuid,
+          sourceCommentId: ref.commentId,
+          elapsedMs: expect.any(Number) as number,
+        },
+        'Loop detected: same source_comment_id re-enqueued within guard window',
+      );
+    });
+
+    it('does not reopen when the resolved row is not reopenable', async () => {
+      const ref = generateReviewRef();
+      const resolvedAt = new Date(frozenNow.getTime() - TEN_MINUTES_MS);
+      const oldResolved = generateReviewQueueHydrationData({
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        status: QueueStatus.resolved,
+        resolution: Resolution.PermanentlyRefused,
+        source_comment_id: ref.commentId,
+        resolved_at: resolvedAt,
+      });
+      const futureCooldownUntil = new Date(frozenNow.getTime() + THIRTY_MINUTES_MS);
+
+      const { prisma, reviewQueue } = createMockPrismaClient({
+        reviewQueue: {
+          findFirst: jest.fn<any>().mockResolvedValueOnce(null).mockResolvedValueOnce(oldResolved),
+        },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const { item: result, created } = await runInContext(() =>
+        sut.enqueue(
+          {
+            repo: ref.repoFullName,
+            pr: ref.prNumber,
+            prTitle,
+            sourceCommentUrl: ref.commentUrl,
+            sourceCommentId: ref.commentId,
+            coderabbitRunId: undefined,
+            commentUpdatedAt: frozenNow,
+            cooldownUntil: futureCooldownUntil,
+            pullRequestId: getUniqueInt(),
+            sourceCommentType: undefined,
+          },
+          prisma as unknown as Prisma.TransactionClient,
+        ),
+      );
+
+      expect(created).toBe(false);
+      expect(result).toStrictEqual(oldResolved);
+      expect(reviewQueue.create).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalled();
     });
 
     it('falls back to 5-minute window guard when cooldownUntil is in the past', async () => {
@@ -1472,6 +1724,85 @@ describe('QueueRepository', () => {
       expect(created).toBe(true);
       expect(result).toStrictEqual(updatedRow);
       expect(mapper.fromReviewQueue).toHaveBeenCalledWith(updatedRow);
+    });
+
+    it('re-enqueues a resolved stale_comment item and keeps its queueOrder row when the comment was edited', async () => {
+      const ref = generateReviewRef();
+      const commentId = getUniqueInt();
+      const tenMinAgo = new Date(frozenNow.getTime() - TEN_MINUTES_MS);
+      const coderabbitRunId = getUniqueString({ prefix: 'coderabbit-run-' });
+      const pastCooldownUntil = new Date(frozenNow.getTime() - MINUTE_MS);
+      const existingResolved = generateReviewQueueHydrationData({
+        repo_full_name: ref.repoFullName,
+        pr_number: ref.prNumber,
+        source_comment_id: commentId,
+        status: QueueStatus.resolved,
+        resolution: Resolution.StaleComment,
+        created_at: tenMinAgo,
+        resolved_at: tenMinAgo,
+      });
+      const updatedRow = {
+        ...existingResolved,
+        status: QueueStatus.pending as const,
+        resolution: null,
+        resolved_at: null,
+        source_comment_run_id: coderabbitRunId,
+        cooldown_until: pastCooldownUntil,
+      };
+      const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: '7.8.0' });
+
+      const { prisma, reviewQueue, queueOrder } = createMockPrismaClient({
+        reviewQueue: {
+          findFirst: jest.fn<any>().mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(existingResolved),
+          create: jest.fn<any>().mockRejectedValue(p2002),
+          update: createResolvedMock(updatedRow),
+        },
+        queueOrder: { findUnique: createResolvedMock({ queue_item_id: existingResolved.id }) },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const { item: result, created } = await runInContext(() =>
+        sut.enqueue(
+          {
+            repo: ref.repoFullName,
+            pr: ref.prNumber,
+            prTitle: 'Re-enqueued PR title',
+            sourceCommentUrl: ref.commentUrl,
+            sourceCommentId: commentId,
+            coderabbitRunId,
+            commentUpdatedAt: frozenNow,
+            cooldownUntil: pastCooldownUntil,
+            pullRequestId: getUniqueInt(),
+            sourceCommentType: undefined,
+          },
+          prisma as unknown as Prisma.TransactionClient,
+        ),
+      );
+
+      expect(reviewQueue.update).toHaveBeenCalledWith({
+        where: { id: existingResolved.id },
+        data: {
+          status: 'pending',
+          resolution: null,
+          resolved_at: null,
+          attempts: 0,
+          pr_title: 'Re-enqueued PR title',
+          cooldown_until: pastCooldownUntil,
+          last_skipped_at: null,
+          last_skip_reason: null,
+          retrigger_skip_count: 0,
+          source_comment_run_id: coderabbitRunId,
+        },
+      });
+      expect(queueOrder.findUnique).toHaveBeenCalledWith({ where: { queue_item_id: existingResolved.id } });
+      expect(queueOrder.create).not.toHaveBeenCalled();
+      expect(created).toBe(true);
+      expect(result).toStrictEqual(updatedRow);
+      expect(mapper.fromReviewQueue).toHaveBeenCalledWith(updatedRow);
+      expect(logger.info).toHaveBeenCalledWith(
+        { fn: 'EnqueueProbe.resolvedReEnqueued', repo: ref.repoFullName, pr: ref.prNumber, sourceCommentId: commentId },
+        'Resolved item re-enqueued after comment edit',
+      );
     });
   });
 
@@ -2775,6 +3106,23 @@ describe('QueueRepository', () => {
     });
   });
 
+  describe('getResolvedStaleCommentQueue', () => {
+    it('returns resolved stale_comment items ordered by id', async () => {
+      const rows = [
+        generateReviewQueueHydrationData({ status: QueueStatus.resolved, resolution: Resolution.StaleComment }),
+        generateReviewQueueHydrationData({ status: QueueStatus.resolved, resolution: Resolution.StaleComment }),
+      ];
+      const { prisma, reviewQueue } = createMockPrismaClient({ reviewQueue: { findMany: createResolvedMock(rows) } });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const result = await sut.getResolvedStaleCommentQueue();
+
+      expect(reviewQueue.findMany).toHaveBeenCalledWith({ where: { status: 'resolved', resolution: 'stale_comment' }, orderBy: { id: 'asc' } });
+      expect(result).toHaveLength(2);
+      expect(logger.debug).toHaveBeenCalledWith({ fn: 'QueueRepository.getResolvedStaleCommentQueue', count: 2 }, 'Fetched resolved stale-comment items');
+    });
+  });
+
   describe('getPendingQueue', () => {
     it('returns pending items ordered by id', async () => {
       const rows = [generateReviewQueueHydrationData({ status: QueueStatus.pending }), generateReviewQueueHydrationData({ status: QueueStatus.pending })];
@@ -3163,6 +3511,53 @@ describe('QueueRepository', () => {
           resolved_at: frozenNow,
         },
       });
+    });
+
+    it('reuses the existing row for the same source comment instead of colliding on the unique index', async () => {
+      const ref = generateReviewRef();
+      const pullRequestId = getUniqueInt();
+      const sourceCommentId = getUniqueInt();
+      const existing = generateReviewQueueHydrationData({
+        source_comment_id: sourceCommentId,
+        status: QueueStatus.resolved,
+        resolution: Resolution.StaleComment,
+      });
+      const reused = { ...existing, resolution: Resolution.PermanentlyRefused };
+      const { prisma, reviewQueue } = createMockPrismaClient({
+        reviewQueue: { findFirst: createResolvedMock(existing), update: createResolvedMock(reused) },
+      });
+      const sut = new QueueRepository(prisma, probeFactory, mapper, config, logger);
+
+      const result = await sut.createResolved(
+        {
+          repo: ref.repoFullName,
+          pr: ref.prNumber,
+          prTitle: getUniqueString({ prefix: 'pr-title-' }),
+          sourceCommentUrl: getUniqueString({ prefix: 'https://gh/' }),
+          sourceCommentId,
+          pullRequestId,
+          coderabbitRunId: undefined,
+          resolution: Resolution.PermanentlyRefused,
+        },
+        prisma as unknown as Prisma.TransactionClient,
+      );
+
+      expect(reviewQueue.findFirst).toHaveBeenCalledWith({ where: { source_comment_id: sourceCommentId } });
+      expect(reviewQueue.create).not.toHaveBeenCalled();
+      expect(reviewQueue.update).toHaveBeenCalledWith({
+        where: { id: existing.id },
+        data: {
+          status: 'resolved',
+          resolution: 'permanently_refused',
+          resolved_at: frozenNow,
+        },
+      });
+      expect(result).toStrictEqual(reused);
+      expect(mapper.fromReviewQueue).toHaveBeenCalledWith(reused);
+      expect(logger.debug).toHaveBeenCalledWith(
+        { fn: 'QueueRepository.createResolved', id: reused.id, resolution: 'permanently_refused', reusedExisting: true },
+        'Reused existing queue item as resolved',
+      );
     });
   });
 

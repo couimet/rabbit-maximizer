@@ -14,6 +14,7 @@ import {
   ReviewDetectorProbe,
   ReviewRetriggerProbe,
   SchedulerProbe,
+  StaleCommentSweeperProbe,
 } from '../../src/probes/index.js';
 import { TYPES } from '../../src/server-domain.js';
 import type { QueueItem, UnreviewedHeadPR } from '../../src/types/index.js';
@@ -181,6 +182,37 @@ describe('ProbeFactory', () => {
     expect(logger.info).toHaveBeenCalledWith(
       { fn: 'ExclusionSweeperProbe.completed', checked: checkedCount, excluded: excludedCount },
       'Ignore-rule sweep completed',
+    );
+  });
+
+  it('creates a StaleCommentSweeperProbe wired to the factory logger', () => {
+    const { eventRepository, logger } = makeMocks();
+    const factory = new ProbeFactory(eventRepository, logger);
+    const probe = factory.createStaleCommentSweeperProbe();
+    expect(probe).toBeInstanceOf(StaleCommentSweeperProbe);
+
+    const ref = generateReviewRef();
+    const sweepCount = getUniqueInt();
+    const checkedCount = getUniqueInt();
+    const processedCount = getUniqueInt();
+
+    probe.sweepStarted(sweepCount);
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'StaleCommentSweeperProbe.sweepStarted', count: sweepCount },
+      'Sweeping resolved stale-comment items for swallowed edits',
+    );
+
+    const sweepError = new Error('sweep failed');
+    probe.itemFailed(ref.repoFullName, ref.prNumber, ref.commentId, sweepError);
+    expect(logger.warn).toHaveBeenCalledWith(
+      { fn: 'StaleCommentSweeperProbe.itemFailed', repo: ref.repoFullName, pr: ref.prNumber, sourceCommentId: ref.commentId, error: sweepError },
+      'Failed to sweep one stale-comment item; skipping it and continuing',
+    );
+
+    probe.completed(checkedCount, processedCount);
+    expect(logger.info).toHaveBeenCalledWith(
+      { fn: 'StaleCommentSweeperProbe.completed', checked: checkedCount, processed: processedCount },
+      'Stale-comment recovery sweep completed',
     );
   });
 

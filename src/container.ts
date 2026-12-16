@@ -41,6 +41,7 @@ import {
   ReviewTrigger,
   RunIdGenerator,
   Scheduler,
+  StaleCommentSweeper,
   StalePrRecoverer,
 } from './services.js';
 
@@ -113,6 +114,7 @@ container.bind<RefusalSweeper>(TYPES.RefusalSweeper).to(RefusalSweeper).inSingle
 
 container.bind<DirectCheckCap>(TYPES.DirectCheckCap).to(DirectCheckCap).inSingletonScope();
 container.bind<ExclusionSweeper>(TYPES.ExclusionSweeper).to(ExclusionSweeper).inSingletonScope();
+container.bind<StaleCommentSweeper>(TYPES.StaleCommentSweeper).to(StaleCommentSweeper).inSingletonScope();
 
 container.bind<DirectCommentChecker>(TYPES.DirectCommentChecker).to(DirectCommentChecker).inSingletonScope();
 

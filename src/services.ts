@@ -25,4 +25,5 @@ export { ReviewDetector } from './ReviewDetector.js';
 export { ReviewTrigger } from './ReviewTrigger.js';
 export { RunIdGenerator } from './RunIdGenerator.js';
 export { Scheduler } from './scheduler.js';
+export { StaleCommentSweeper } from './StaleCommentSweeper.js';
 export { StalePrRecoverer } from './StalePrRecoverer.js';
