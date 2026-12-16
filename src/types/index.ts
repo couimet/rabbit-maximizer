@@ -47,6 +47,7 @@ export type {
   EventMetadata,
   ExcludedPayload,
   FailedPayload,
+  HeadDriftRecoveredPayload,
   RetriggeredPayload,
 } from './EventPayloads.js';
 export type { EventTraceAttributes } from './EventTraceAttributes.js';
@@ -81,4 +82,5 @@ export type { SubmittedReviewRaw } from './SubmittedReviewRaw.js';
 export type { TickGuardOutcome } from './TickGuardOutcome.js';
 export type { TrackedPrRow } from './TrackedPrRow.js';
 export type { TriggerDetails } from './TriggerDetails.js';
+export type { UnreviewedHeadPR } from './UnreviewedHeadPR.js';
 export type { UpsertPullRequestData } from './UpsertPullRequestData.js';
