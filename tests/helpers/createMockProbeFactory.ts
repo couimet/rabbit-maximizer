@@ -13,6 +13,7 @@ import {
   createMockReviewDetectorProbe,
   createMockReviewRetriggerProbe,
   createMockSchedulerProbe,
+  createMockStaleCommentSweeperProbe,
 } from './createMockProbes.js';
 
 import { jest } from '@jest/globals';
@@ -31,5 +32,6 @@ export const createMockProbeFactory = (overrides?: Partial<Record<keyof ProbeFac
     createReviewDetectorProbe: jest.fn(() => createMockReviewDetectorProbe()),
     createReviewRetriggerProbe: jest.fn(() => createMockReviewRetriggerProbe()),
     createHeadDriftProbe: jest.fn(() => createMockHeadDriftProbe()),
+    createStaleCommentSweeperProbe: jest.fn(() => createMockStaleCommentSweeperProbe()),
     ...overrides,
   }) as unknown as jest.Mocked<ProbeFactory>;

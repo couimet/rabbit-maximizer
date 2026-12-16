@@ -221,6 +221,30 @@ describe('EnqueueService', () => {
       expect(probe.alreadyQueued).toHaveBeenCalled();
     });
 
+    it('decides the rate-limit queue outcome before it latches the comment', async () => {
+      const svc = createService();
+      const comment = generateDetectedCommentHydrationData({ body: RATE_LIMIT_BODY });
+      const pullRequestId = getUniqueInt();
+
+      await svc.handle(comment, pullRequestId);
+
+      expect(queue.enqueue).toHaveBeenCalled();
+      expect(coderabbitComments.upsert).toHaveBeenCalled();
+      expect(queue.enqueue.mock.invocationCallOrder[0]).toBeLessThan(coderabbitComments.upsert.mock.invocationCallOrder[0]);
+    });
+
+    it('decides the skip queue outcome before it latches the comment', async () => {
+      const svc = createService();
+      const comment = generateDetectedCommentHydrationData({ body: FOR_TEST_SKIP_BODY });
+      const pullRequestId = getUniqueInt();
+
+      await svc.handle(comment, pullRequestId);
+
+      expect(queue.enqueue).toHaveBeenCalled();
+      expect(coderabbitComments.upsert).toHaveBeenCalled();
+      expect(queue.enqueue.mock.invocationCallOrder[0]).toBeLessThan(coderabbitComments.upsert.mock.invocationCallOrder[0]);
+    });
+
     it('schedules the enqueue based on comment.updated_at and wait', async () => {
       const svc = createService();
       const comment = generateDetectedCommentHydrationData();

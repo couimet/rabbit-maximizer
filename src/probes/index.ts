@@ -14,3 +14,4 @@ export { RefusalSweeperProbe } from './RefusalSweeperProbe.js';
 export { ReviewDetectorProbe } from './ReviewDetectorProbe.js';
 export { ReviewRetriggerProbe } from './ReviewRetriggerProbe.js';
 export { type CreateSchedulerProbeParams, SchedulerProbe } from './SchedulerProbe.js';
+export { StaleCommentSweeperProbe } from './StaleCommentSweeperProbe.js';

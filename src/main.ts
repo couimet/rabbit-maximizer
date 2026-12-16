@@ -25,6 +25,7 @@ import {
   type ReviewDetector,
   ReviewTrigger,
   type Scheduler,
+  type StaleCommentSweeper,
 } from './services.js';
 import { validateGitHubToken } from './validateGitHubToken.js';
 
@@ -104,6 +105,9 @@ await ExecutionContext.run({ correlationId: 'rabbit-maximizer-init', requestId: 
 
   const exclusionSweeper = container.get<ExclusionSweeper>(TYPES.ExclusionSweeper);
   await exclusionSweeper.sweep();
+
+  const staleCommentSweeper = container.get<StaleCommentSweeper>(TYPES.StaleCommentSweeper);
+  await staleCommentSweeper.sweep();
 
   const detector = container.get<PollDetector>(TYPES.PollDetector);
   const { stop: stopDetector } = await detector.start();

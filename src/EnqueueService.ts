@@ -112,9 +112,9 @@ export class EnqueueService {
 
     await this.prisma.$transaction(async (tx) => {
       await this.pullRequests.recordReviewLimitDetection(pullRequestId, new Date(), tx);
-      await this.coderabbitComments.upsert(commentData, tx);
 
       if (ignoreMatch !== undefined) {
+        await this.coderabbitComments.upsert(commentData, tx);
         // The exclusion resolves the item, but the refusal mark must still land or
         // stale recovery re-queues the PR once the rule is removed. A verdict must
         // land the same way, or recovery cannot tell that CodeRabbit reviewed it.
@@ -141,6 +141,7 @@ export class EnqueueService {
       }
 
       if (classification === CodeRabbitCommentType.review_refused) {
+        await this.coderabbitComments.upsert(commentData, tx);
         await this.pullRequests.setPermanentRefusalAt(pullRequestId, tx);
         const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.PermanentlyRefused, tx);
         if (changed === 0) {
@@ -153,6 +154,7 @@ export class EnqueueService {
       }
 
       if (isReviewVerdictState(classification)) {
+        await this.coderabbitComments.upsert(commentData, tx);
         await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
         await probe.verdictResolved(tx, classification, matchedPhrase, matchedOffset);
         return;
@@ -161,6 +163,7 @@ export class EnqueueService {
       // Only the dashboard re-queue clears the refusal mark (BR-7-5), so no comment
       // may enqueue or reopen an item while it stands (invariant 15).
       if (await this.pullRequests.isPermanentlyRefused(pullRequestId, tx)) {
+        await this.coderabbitComments.upsert(commentData, tx);
         probe.refusalHeld();
         return;
       }
@@ -169,26 +172,26 @@ export class EnqueueService {
       // comment must not queue the same work again.
       const reviewedHeadSha = await this.pullRequests.findReviewedHeadSha(pullRequestId, tx);
       if (reviewedHeadSha !== null) {
+        await this.coderabbitComments.upsert(commentData, tx);
         probe.headAlreadyReviewed(reviewedHeadSha);
         return;
       }
 
+      const enqueueBase = {
+        repo: comment.repoFullName,
+        pr: comment.prNumber,
+        prTitle: comment.prTitle,
+        sourceCommentUrl: comment.url,
+        sourceCommentId: comment.commentId,
+        coderabbitRunId,
+        commentUpdatedAt: new Date(comment.updatedAt),
+        sourceCommentType: classification,
+        pullRequestId,
+      };
+
       if (classification === CodeRabbitCommentType.review_skipped) {
-        const { created } = await this.queue.enqueue(
-          {
-            repo: comment.repoFullName,
-            pr: comment.prNumber,
-            prTitle: comment.prTitle,
-            sourceCommentUrl: comment.url,
-            sourceCommentId: comment.commentId,
-            coderabbitRunId,
-            commentUpdatedAt: new Date(comment.updatedAt),
-            cooldownUntil: undefined,
-            sourceCommentType: classification,
-            pullRequestId,
-          },
-          tx,
-        );
+        const { created } = await this.queue.enqueue({ ...enqueueBase, cooldownUntil: undefined }, tx);
+        await this.coderabbitComments.upsert(commentData, tx);
         if (created) {
           await probe.enqueued(tx);
         } else {
@@ -202,21 +205,8 @@ export class EnqueueService {
       const effectiveWait = (waitSeconds ?? config.REVIEW_LIMIT_FALLBACK_WAIT_SEC) * MS_PER_SECOND;
       const cooldownUntil = new Date(new Date(comment.updatedAt).getTime() + effectiveWait);
 
-      const { created } = await this.queue.enqueue(
-        {
-          repo: comment.repoFullName,
-          pr: comment.prNumber,
-          prTitle: comment.prTitle,
-          sourceCommentUrl: comment.url,
-          sourceCommentId: comment.commentId,
-          coderabbitRunId,
-          commentUpdatedAt: new Date(comment.updatedAt),
-          cooldownUntil,
-          sourceCommentType: classification,
-          pullRequestId,
-        },
-        tx,
-      );
+      const { created } = await this.queue.enqueue({ ...enqueueBase, cooldownUntil }, tx);
+      await this.coderabbitComments.upsert(commentData, tx);
       if (created) {
         await probe.enqueued(tx);
       } else {

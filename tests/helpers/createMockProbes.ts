@@ -263,6 +263,17 @@ export const createMockExclusionSweeperProbe = (): MockExclusionSweeperProbe => 
   completed: jest.fn<any>(),
 });
 
+export interface MockStaleCommentSweeperProbe {
+  sweepStarted: jest.Mock<any>;
+  itemFailed: jest.Mock<any>;
+  completed: jest.Mock<any>;
+}
+export const createMockStaleCommentSweeperProbe = (): MockStaleCommentSweeperProbe => ({
+  sweepStarted: jest.fn<any>(),
+  itemFailed: jest.fn<any>(),
+  completed: jest.fn<any>(),
+});
+
 export interface MockHeadDriftProbe {
   withCandidate: jest.Mock<any>;
   noDriftFound: jest.Mock<any>;

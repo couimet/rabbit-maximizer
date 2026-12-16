@@ -23,7 +23,13 @@ import { inject, injectable } from 'inversify';
 
 const COMPLETED_GUARD_WINDOW_MS = 5 * MS_PER_MINUTE;
 const MAX_SKIPPED_ITEMS = 50;
-const REOPENABLE_RESOLUTIONS: readonly Resolution[] = [Resolution.ReviewCompleted, Resolution.Failed, Resolution.Skipped, Resolution.Excluded] as const;
+const REOPENABLE_RESOLUTIONS: readonly Resolution[] = [
+  Resolution.ReviewCompleted,
+  Resolution.Failed,
+  Resolution.Skipped,
+  Resolution.Excluded,
+  Resolution.StaleComment,
+] as const;
 const REQUEUEABLE_RESOLUTIONS: readonly string[] = [Resolution.PermanentlyRefused, Resolution.Excluded];
 const ACTIVE_STATUSES: readonly QueueStatus[] = [QueueStatus.pending, QueueStatus.retriggered] as const;
 
@@ -219,6 +225,14 @@ export class QueueRepository extends BasePrismaRepository {
     };
   }
 
+  private isReopenableEdit(data: EnqueueData, resolvedRow: ReviewQueue): boolean {
+    return (
+      data.commentUpdatedAt !== undefined &&
+      data.commentUpdatedAt > resolvedRow.resolved_at! &&
+      REOPENABLE_RESOLUTIONS.includes(resolvedRow.resolution as Resolution)
+    );
+  }
+
   private async tryCooldownGuard(
     data: EnqueueData,
     db: Prisma.TransactionClient,
@@ -237,6 +251,9 @@ export class QueueRepository extends BasePrismaRepository {
       },
     });
     if (!cooldownResolved) {
+      return undefined;
+    }
+    if (this.isReopenableEdit(data, cooldownResolved)) {
       return undefined;
     }
     probe.recentlyResolved(repo, pr, cooldownResolved.uuid, sourceCommentId, cooldownResolved.resolved_at!);
@@ -259,6 +276,9 @@ export class QueueRepository extends BasePrismaRepository {
       },
     });
     if (!recentResolved) {
+      return undefined;
+    }
+    if (this.isReopenableEdit(data, recentResolved)) {
       return undefined;
     }
     probe.recentlyResolved(repo, pr, recentResolved.uuid, sourceCommentId, recentResolved.resolved_at!);
@@ -446,9 +466,31 @@ export class QueueRepository extends BasePrismaRepository {
   // Records the refusal or exclusion for a PR that held no active item, so the
   // dashboard re-queue still has a row to restore.
   async createResolved(data: CreateResolvedQueueItemData, tx: Prisma.TransactionClient): Promise<QueueItem> {
+    const db = this.client(tx);
+    const existing = await db.reviewQueue.findFirst({ where: { source_comment_id: data.sourceCommentId } });
+    if (existing) {
+      const reused = await this.withPrismaErrorHandling(
+        () =>
+          db.reviewQueue.update({
+            where: { id: existing.id },
+            data: {
+              status: QueueStatus.resolved,
+              resolution: data.resolution,
+              resolved_at: new Date(),
+            },
+          }),
+        'QueueRepository.createResolved',
+      );
+      this.log.debug(
+        { fn: 'QueueRepository.createResolved', id: reused.id, resolution: data.resolution, reusedExisting: true },
+        'Reused existing queue item as resolved',
+      );
+      return this.mapper.fromReviewQueue(reused);
+    }
+
     const row = await this.withPrismaErrorHandling(
       () =>
-        this.client(tx).reviewQueue.create({
+        db.reviewQueue.create({
           data: {
             pull_request_id: data.pullRequestId,
             repo_full_name: data.repo,
@@ -793,6 +835,18 @@ export class QueueRepository extends BasePrismaRepository {
         take: MAX_SKIPPED_ITEMS,
       });
       this.log.debug({ fn: 'QueueRepository.getSkippedItems', count: rows.length }, 'Fetched skipped items');
+      return rows.map((row) => this.mapper.fromReviewQueue(row));
+    });
+  }
+
+  // eslint-disable-next-line require-await
+  async getResolvedStaleCommentQueue(tx?: Prisma.TransactionClient): Promise<QueueItem[]> {
+    return this.enforceTx(tx, async (db) => {
+      const rows = await db.reviewQueue.findMany({
+        where: { status: QueueStatus.resolved, resolution: Resolution.StaleComment },
+        orderBy: { id: 'asc' },
+      });
+      this.log.debug({ fn: 'QueueRepository.getResolvedStaleCommentQueue', count: rows.length }, 'Fetched resolved stale-comment items');
       return rows.map((row) => this.mapper.fromReviewQueue(row));
     });
   }
