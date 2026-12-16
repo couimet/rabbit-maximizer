@@ -134,14 +134,14 @@ export const createRequeueHandler = (queueRepo: QueueRepository, pullRequestRepo
         return requeued;
       });
 
-      logger.info({ fn: 'api.queueOrder.requeue', uuid, queueId: item.id }, 'Re-queued a permanently-refused item');
+      logger.info({ fn: 'api.queueOrder.requeue', uuid, queueId: item.id }, 'Re-queued a resolved item');
       res.json({ ok: true });
     } catch (error) {
       if (error instanceof PrismaRecordNotFoundError) {
         res.status(StatusCodes.NOT_FOUND).json({ error: `Queue item not found: ${req.params.uuid as string}` });
         return;
       }
-      if (error instanceof RabbitMaximizerError && error.code === RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_PERMANENTLY_REFUSED) {
+      if (error instanceof RabbitMaximizerError && error.code === RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_REQUEUEABLE) {
         res.status(StatusCodes.CONFLICT).json({ error: error.message });
         return;
       }

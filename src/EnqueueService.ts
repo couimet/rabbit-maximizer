@@ -1,10 +1,11 @@
 import type { CoderabbitCommentRepository, PullRequestRepository, QueueRepository, UpsertCommentData } from './db/index.js';
 import { type CoderabbitCommentClassifier, parseWaitSeconds } from './github/index.js';
 import type { ProbeFactory } from './probes/index.js';
-import { type OnDetectedCallback } from './types/index.js';
+import { type CreateResolvedQueueItemData, type DetectedComment, type IgnoreRuleMatch, type OnDetectedCallback } from './types/index.js';
 import { extractCoderabbitRunId, isReviewVerdictState, MS_PER_SECOND } from './utils/index.js';
 import { config } from './config.js';
 import { CodeRabbitCommentType, Resolution } from './domain.js';
+import type { IgnoreRules } from './IgnoreRules.js';
 import { TYPES } from './server-domain.js';
 
 import { type PrismaClient } from '@prisma/client';
@@ -26,11 +27,42 @@ export class EnqueueService {
     private readonly coderabbitComments: CoderabbitCommentRepository,
     @inject(TYPES.CoderabbitCommentClassifier)
     private readonly classifier: CoderabbitCommentClassifier,
+    @inject(TYPES.IgnoreRules)
+    private readonly ignoreRules: IgnoreRules,
   ) {}
   /* c8 ignore stop */
 
+  private async findIgnoreMatch(pullRequestId: number, prTitle: string): Promise<IgnoreRuleMatch | undefined> {
+    if (!this.ignoreRules.hasRules()) {
+      return undefined;
+    }
+    const target = await this.pullRequests.findIgnoreRuleTarget(pullRequestId);
+    return target === null ? undefined : this.ignoreRules.match({ authorLogin: target.authorLogin, title: prTitle });
+  }
+
+  private resolvedItemData(
+    comment: DetectedComment,
+    pullRequestId: number,
+    coderabbitRunId: string | undefined,
+    resolution: Resolution,
+  ): CreateResolvedQueueItemData {
+    return {
+      repo: comment.repoFullName,
+      pr: comment.prNumber,
+      prTitle: comment.prTitle,
+      sourceCommentUrl: comment.url,
+      sourceCommentId: comment.commentId,
+      pullRequestId,
+      coderabbitRunId,
+      resolution,
+    };
+  }
+
   readonly handle: OnDetectedCallback = async (comment, pullRequestId) => {
     const coderabbitRunId = extractCoderabbitRunId(comment.body);
+    // Title rules match the detected title and author rules match the current row, so
+    // a retitle or a removed rule ends the match with no second write.
+    const ignoreMatch = await this.findIgnoreMatch(pullRequestId, comment.prTitle);
 
     const probe = this.probes.createDetectedProbe({
       repo_full_name: comment.repoFullName,
@@ -63,6 +95,14 @@ export class EnqueueService {
         // Latch last_seen_at even when dismissing, or the DirectCommentChecker
         // freshness gate re-detects this comment on every scan.
         await this.coderabbitComments.upsert(commentData, tx);
+        if (ignoreMatch !== undefined) {
+          const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
+          if (changed > 0) {
+            await probe.excluded(tx, ignoreMatch);
+          } else {
+            probe.alreadyExcluded(ignoreMatch);
+          }
+        }
       });
       probe.alreadyReviewed(existingReview);
       return;
@@ -72,10 +112,54 @@ export class EnqueueService {
       await this.pullRequests.recordReviewLimitDetection(pullRequestId, new Date(), tx);
       await this.coderabbitComments.upsert(commentData, tx);
 
+      if (ignoreMatch !== undefined) {
+        // The exclusion resolves the item, but the refusal mark must still land or
+        // stale recovery re-queues the PR once the rule is removed. A verdict must
+        // land the same way, or recovery cannot tell that CodeRabbit reviewed it.
+        if (classification === CodeRabbitCommentType.review_refused) {
+          await this.pullRequests.setPermanentRefusalAt(pullRequestId, tx);
+        }
+        if (isReviewVerdictState(classification)) {
+          await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
+        }
+        let changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.Excluded, tx);
+        if (changed === 0 && classification === CodeRabbitCommentType.review_refused) {
+          // A refusal with no active item must still leave a re-queueable row behind
+          // the refusal mark, or the hold blocks every later comment with no dashboard
+          // action to clear it.
+          await this.queue.createResolved(this.resolvedItemData(comment, pullRequestId, coderabbitRunId, Resolution.Excluded), tx);
+          changed = 1;
+        }
+        if (changed > 0) {
+          await probe.excluded(tx, ignoreMatch);
+        } else {
+          probe.alreadyExcluded(ignoreMatch);
+        }
+        return;
+      }
+
       if (classification === CodeRabbitCommentType.review_refused) {
         await this.pullRequests.setPermanentRefusalAt(pullRequestId, tx);
-        await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.PermanentlyRefused, tx);
+        const changed = await this.queue.markResolvedByPullRequestId(pullRequestId, Resolution.PermanentlyRefused, tx);
+        if (changed === 0) {
+          // Without an item the operator has no dashboard control to clear the
+          // refusal mark, so the PR would stay held with no restore path.
+          await this.queue.createResolved(this.resolvedItemData(comment, pullRequestId, coderabbitRunId, Resolution.PermanentlyRefused), tx);
+        }
         await probe.refused(tx, matchedPhrase);
+        return;
+      }
+
+      if (isReviewVerdictState(classification)) {
+        await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
+        await probe.verdictResolved(tx, classification);
+        return;
+      }
+
+      // Only the dashboard re-queue clears the refusal mark (BR-7-5), so no comment
+      // may enqueue or reopen an item while it stands (invariant 15).
+      if (await this.pullRequests.isPermanentlyRefused(pullRequestId, tx)) {
+        probe.refusalHeld();
         return;
       }
 
@@ -101,12 +185,6 @@ export class EnqueueService {
           probe.alreadyQueued();
         }
         await probe.skipped(tx);
-        return;
-      }
-
-      if (isReviewVerdictState(classification)) {
-        await this.pullRequests.recordReview(pullRequestId, comment.url, classification, undefined, tx);
-        await probe.verdictResolved(tx, classification);
         return;
       }
 

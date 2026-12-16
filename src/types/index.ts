@@ -19,6 +19,7 @@ export type { CoderabbitReviewVerdict, CoderabbitReviewVerdictState } from './Co
 export type { CommentClassification } from './CommentClassification.js';
 export type { CommentDetails } from './CommentDetails.js';
 export type { CommentDiagnosis } from './CommentDiagnosis.js';
+export type { CreateResolvedQueueItemData } from './CreateResolvedQueueItemData.js';
 export type { CreateSkippedData } from './CreateSkippedData.js';
 export type { DashboardSystemState } from './DashboardSystemState.js';
 export type { DetectedComment } from './DetectedComment.js';
@@ -44,12 +45,15 @@ export type {
   DismissedPayload,
   EnqueuedPayload,
   EventMetadata,
+  ExcludedPayload,
   FailedPayload,
   RetriggeredPayload,
 } from './EventPayloads.js';
 export type { EventTraceAttributes } from './EventTraceAttributes.js';
 export type { FormatRelativeTimeGranularity } from './FormatRelativeTimeGranularity.js';
 export type { FormatRelativeTimeOptions } from './FormatRelativeTimeOptions.js';
+export type { IgnoreRuleMatch } from './IgnoreRuleMatch.js';
+export type { IgnoreRuleTarget } from './IgnoreRuleTarget.js';
 export type { OnDetectedCallback } from './OnDetectedCallback.js';
 export type { PaginatedResult } from './PaginatedResult.js';
 export type { PendingAcknowledgement } from './PendingAcknowledgement.js';

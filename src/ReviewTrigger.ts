@@ -271,6 +271,22 @@ export class ReviewTrigger {
     // Scoped to this run: a scheduler tick retriggers several items in one context,
     // and an inherited run_id would tag the next item's logs with the wrong run.
     return await withAttributes(validateAttributes(EXECUTION_CONTEXT_ATTRIBUTES, { runId }), async () => {
+      const status = await this.queue.getStatusById(item.id);
+      if (status !== QueueStatus.pending) {
+        this.log.warn(
+          { fn: 'ReviewTrigger.trigger', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id, status },
+          'Item not pending before post; refusing to trigger',
+        );
+        return RabbitResult.err(
+          new RabbitMaximizerError({
+            code: RabbitMaximizerErrorCodes.RETRIGGER_ITEM_NOT_PENDING,
+            message: 'Item is not in pending status',
+            functionName: 'ReviewTrigger.trigger',
+            details: { status },
+          }),
+        );
+      }
+
       this.log.info({ fn: 'ReviewTrigger.trigger', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id }, 'Posting retrigger');
 
       const { htmlUrl: retriggeredCommentUrl } = await this.github.postRetrigger(
@@ -284,14 +300,31 @@ export class ReviewTrigger {
 
       const cooldownUntil = new Date(Date.now() + this.postCooldownMs);
 
-      await this.prisma.$transaction(async (tx) => {
-        await this.queue.markRetriggered(item.id, cooldownUntil, retriggeredCommentUrl, sourceRunId, tx);
-        await this.pullRequests.incrementRetriggerCount(item.pull_request_id, tx);
-        await probe.reviewRetriggered(retriggeredCommentUrl, tx);
+      const marked = await this.prisma.$transaction(async (tx) => {
+        const updated = await this.queue.markRetriggered(item.id, cooldownUntil, retriggeredCommentUrl, sourceRunId, tx);
+        if (updated) {
+          await this.pullRequests.incrementRetriggerCount(item.pull_request_id, tx);
+          await probe.reviewRetriggered(retriggeredCommentUrl, tx);
+        }
         const existing = await this.systemState.getNextReviewAvailableAt(tx);
         const nextAvailable = existing !== undefined && existing > cooldownUntil ? existing : cooldownUntil;
         await this.systemState.setNextReviewAvailableAt(nextAvailable, tx);
+        return updated;
       });
+
+      if (!marked) {
+        this.log.warn(
+          { fn: 'ReviewTrigger.trigger', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id },
+          'Item resolved before the retrigger completed; kept its resolution',
+        );
+        return RabbitResult.err(
+          new RabbitMaximizerError({
+            code: RabbitMaximizerErrorCodes.RETRIGGER_ITEM_NOT_PENDING,
+            message: 'Item is not in pending status',
+            functionName: 'ReviewTrigger.trigger',
+          }),
+        );
+      }
 
       return RabbitResult.ok({ retriggeredCommentUrl });
     });

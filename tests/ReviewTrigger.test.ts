@@ -589,6 +589,55 @@ describe('ReviewTrigger', () => {
     expect(probeFactory.createReviewRetriggerProbe).not.toHaveBeenCalled();
   });
 
+  it('returns err with RETRIGGER_ITEM_NOT_PENDING when the row left pending before the post', async () => {
+    const { github, probeFactory, reviewTrigger, queue, logger } = setup();
+    const item = generateQueueItemHydrationData({ source_comment_id: staleCommentId, status: QueueStatus.pending });
+    github.fetchComment.mockResolvedValue(makeFetchResult('rate limited by coderabbit.ai'));
+    queue.getStatusById.mockResolvedValue(QueueStatus.resolved);
+    const probe = createMockReviewRetriggerProbe();
+    probeFactory.createReviewRetriggerProbe.mockReturnValue(probe as any);
+
+    const result = await inExecutionContext(() => reviewTrigger.trigger(item, TriggerSource.dashboard_retrigger_now));
+
+    expect(result).toHaveDetailedError('RETRIGGER_ITEM_NOT_PENDING', {
+      message: 'Item is not in pending status',
+      functionName: 'ReviewTrigger.trigger',
+      details: { status: 'resolved' },
+    });
+    expect(queue.getStatusById).toHaveBeenCalledWith(item.id);
+    expect(github.postRetrigger).not.toHaveBeenCalled();
+    expect(queue.markRetriggered).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      { fn: 'ReviewTrigger.trigger', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id, status: 'resolved' },
+      'Item not pending before post; refusing to trigger',
+    );
+  });
+
+  it('keeps the resolution when the item resolves during the post', async () => {
+    const { github, probeFactory, reviewTrigger, queue, pullRequests, systemState, tx, logger } = setup();
+    const item = generateQueueItemHydrationData({ source_comment_id: staleCommentId, status: QueueStatus.pending });
+    github.fetchComment.mockResolvedValue(makeFetchResult('rate limited by coderabbit.ai'));
+    postedCommentUrl = commentUrl;
+    queue.markRetriggered.mockResolvedValue(false);
+    const probe = createMockReviewRetriggerProbe();
+    probeFactory.createReviewRetriggerProbe.mockReturnValue(probe as any);
+
+    const result = await inExecutionContext(() => reviewTrigger.trigger(item, TriggerSource.dashboard_retrigger_now));
+
+    expect(result).toHaveDetailedError('RETRIGGER_ITEM_NOT_PENDING', {
+      message: 'Item is not in pending status',
+      functionName: 'ReviewTrigger.trigger',
+    });
+    expect(queue.markRetriggered).toHaveBeenCalledWith(item.id, new Date(frozenNow.getTime() + ACCOUNT_COOLDOWN_MS), commentUrl, undefined, tx);
+    expect(pullRequests.incrementRetriggerCount).not.toHaveBeenCalled();
+    expect(probe.reviewRetriggered).not.toHaveBeenCalled();
+    expect(systemState.setNextReviewAvailableAt).toHaveBeenCalledWith(new Date(frozenNow.getTime() + ACCOUNT_COOLDOWN_MS), tx);
+    expect(logger.warn).toHaveBeenCalledWith(
+      { fn: 'ReviewTrigger.trigger', repo: item.repo_full_name, pr: item.pr_number, queueId: item.id },
+      'Item resolved before the retrigger completed; kept its resolution',
+    );
+  });
+
   it('builds replacement diagnosis when item has original_source_comment_url', async () => {
     const { github, probeFactory, logger, reviewTrigger, queue, tx } = setup();
     const item = generateQueueItemHydrationData({

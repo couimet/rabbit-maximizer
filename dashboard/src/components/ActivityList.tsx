@@ -18,7 +18,8 @@ const ACTIVITY_LIST_DEFAULT_DURATION = '2d';
 /* c8 ignore next 2 — both branches tested but V8 coverage cannot track arrow-function ternaries in React render paths */
 const formatActivityTime = (item: ActivityListItemResponse): string => (item.last_activity_at != null ? formatRelativeTime(item.last_activity_at) : '—');
 
-const isPermanentlyRefused = (item: ActivityListItemResponse): boolean => item.status === 'resolved' && item.resolution === 'permanently_refused';
+const isRequeueable = (item: ActivityListItemResponse): boolean =>
+  item.status === 'resolved' && (item.resolution === 'permanently_refused' || item.resolution === 'excluded');
 
 const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale: boolean; lastSchedulerTickAt: string | null }) => {
   const [items, setItems] = useState<ActivityListItemResponse[]>([]);
@@ -180,12 +181,12 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
                         ✓
                       </button>
                     )}
-                    {isPermanentlyRefused(item) && (
+                    {isRequeueable(item) && (
                       <button
                         className="requeue-button"
                         onClick={() => setConfirmRequeueUuid(item.uuid)}
                         aria-label="Re-queue PR"
-                        title="Re-queue this permanently-refused PR"
+                        title="Re-queue this permanently-refused or excluded PR"
                       >
                         ↻
                       </button>
@@ -207,7 +208,7 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
       )}
       {confirmRequeueUuid !== null && (
         <ConfirmDialog
-          message="Re-queue this permanently-refused PR? Re-queue only after the refusal cause is cleared; the scheduler requests another review on a later tick."
+          message="Re-queue this PR? Re-queue only after the refusal cause or the ignore rule is cleared; the scheduler requests another review on a later tick."
           confirmLabel="Re-queue"
           onConfirm={() => {
             handleRequeue(confirmRequeueUuid);

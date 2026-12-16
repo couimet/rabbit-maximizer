@@ -577,7 +577,7 @@ describe('queueOrderRoutes', () => {
       expect($transaction).toHaveBeenCalled();
       expect(requeueByUuid).toHaveBeenCalledWith(uuidA, sentinelTx);
       expect(clearPermanentRefusalAt).toHaveBeenCalledWith(item.pull_request_id, sentinelTx);
-      expect(logger.info).toHaveBeenCalledWith({ fn: 'api.queueOrder.requeue', uuid: uuidA, queueId: item.id }, 'Re-queued a permanently-refused item');
+      expect(logger.info).toHaveBeenCalledWith({ fn: 'api.queueOrder.requeue', uuid: uuidA, queueId: item.id }, 'Re-queued a resolved item');
     });
 
     it('returns 400 for a malformed uuid', async () => {
@@ -603,14 +603,14 @@ describe('queueOrderRoutes', () => {
       expect(await res.json()).toStrictEqual({ error: `Queue item not found: ${uuidA}` });
     });
 
-    it('returns 409 when the item is not a permanent refusal', async () => {
-      const message = `Queue item ${uuidA} is not resolved as a permanently-refused review`;
-      const notRefusedError = new RabbitMaximizerError({
-        code: RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_PERMANENTLY_REFUSED,
+    it('returns 409 when the item is not a requeueable resolution', async () => {
+      const message = `Queue item ${uuidA} is not resolved as a permanently-refused or excluded review`;
+      const notRequeueableError = new RabbitMaximizerError({
+        code: RabbitMaximizerErrorCodes.QUEUE_ITEM_NOT_REQUEUEABLE,
         message,
         functionName: 'QueueRepository.requeueByUuid',
       });
-      startServer({ requeueByUuid: jest.fn<any>().mockRejectedValue(notRefusedError) });
+      startServer({ requeueByUuid: jest.fn<any>().mockRejectedValue(notRequeueableError) });
 
       const res = await fetch(`http://[::1]:${port}/api/queue/${uuidA}/requeue`, { method: 'POST' });
 
