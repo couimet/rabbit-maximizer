@@ -42,4 +42,8 @@ else
   "$PRISMA_BIN" migrate deploy
 fi
 
+# The first scan starts with the process and can take a minute. The operator
+# opens the address below instead of guessing whether the app is alive.
+echo "entrypoint: the first GitHub scan starts now and can take a minute; open http://localhost:${WEB_PORT:-3000}/ to watch the dashboard warm up"
+
 exec node "$APP_ENTRY"

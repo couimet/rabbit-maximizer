@@ -6,7 +6,7 @@ import { prUrl } from '../githubUrl.js';
 import { useTimezone } from '../timezone.js';
 
 import { deriveEventFilterOptions, eventMatchesFilter, findFilterContradiction } from './eventFilterOptions.js';
-import { EVENT_FAMILY_LABEL, getEventTypeMeta, KNOWN_EVENT_FAMILIES, summarizeEvent } from './index.js';
+import { EVENT_FAMILY_LABEL, getEventTypeMeta, KNOWN_EVENT_FAMILIES, summarizeEvent, UnverifiedNote } from './index.js';
 
 import './EventHistory.css';
 import './eventVocabulary.css';
@@ -132,6 +132,7 @@ const EventHistory = () => {
 
   return (
     <section>
+      <UnverifiedNote />
       <div className="timeline-head">
         <h2>Event History</h2>
         {total !== null && (

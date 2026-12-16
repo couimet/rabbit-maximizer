@@ -6,6 +6,7 @@ import { IgnoreRules } from '../src/services.js';
 import { fetchResponse } from './helpers/fetchResponse.js';
 import {
   createMockActivityListMapper,
+  createMockBootPhase,
   createMockEventRepo,
   createMockPullRequestRepo,
   createMockQueueItemEnricher,
@@ -43,6 +44,7 @@ describe('setupExpress in production', () => {
 
     const app = await setupExpress({
       activityListMapper: createMockActivityListMapper(),
+      bootPhase: createMockBootPhase(),
       config: { SCHEDULER_TICK_INTERVAL_SEC: 10 } as any,
       dashboardDir: DASHBOARD_DIR,
       eventCountsMapper: new EventCountsMapper(),

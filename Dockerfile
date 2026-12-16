@@ -92,6 +92,12 @@ USER rabbit
 # anonymous volume that the operator cannot find by name, and the entrypoint
 # refuses to start when the data directory is not a mount.
 
-EXPOSE 3000
+EXPOSE $WEB_PORT
+
+# The runtime image carries no curl and no wget, so the check uses the Node
+# binary that runs the app. The start period covers the first GitHub scan,
+# which took 37 seconds with 25 repositories.
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=120s \
+  CMD node -e "fetch('http://127.0.0.1:${WEB_PORT}/api/startup').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 ENTRYPOINT ["/app/scripts/docker/entrypoint.sh"]

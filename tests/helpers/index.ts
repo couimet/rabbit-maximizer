@@ -4,6 +4,7 @@ export { generateCoderabbitCommentCreationData, generateCoderabbitCommentHydrati
 export { createCoderabbitMarkers } from './CoderabbitMarkersTestSupport.js';
 export { generateConfigData } from './ConfigTestSupport.js';
 export { createMockActivityListMapper } from './createMockActivityListMapper.js';
+export { createMockBootPhase } from './createMockBootPhase.js';
 export { createMockCoderabbitCommentRepo } from './createMockCoderabbitCommentRepo.js';
 export { createMockCoderabbitGitHubClient } from './createMockCoderabbitGitHubClient.js';
 export { createMockDirectCommentChecker } from './createMockDirectCommentChecker.js';
@@ -80,6 +81,7 @@ export { createMockSystemStateRepository } from './createMockSystemStateReposito
 export { createMockVite } from './createMockVite.js';
 export { createResolvedMock } from './createResolvedMock.js';
 export { EXPECTED_CSP_WITHOUT_UPGRADE_INSECURE_REQUESTS } from './CspTestSupport.js';
+export { TEST_DASHBOARD_CONFIG } from './DashboardConfigTestSupport.js';
 export { generateDetectedCommentHydrationData } from './DetectedCommentTestSupport.js';
 export { drainMicrotasks } from './drainMicrotasks.js';
 export { generateEnrichedQueueItemData } from './EnrichedQueueItemTestSupport.js';

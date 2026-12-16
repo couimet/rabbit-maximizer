@@ -6,6 +6,7 @@ import { PrScanner } from '../src/services.js';
 import type { DiscoveredPR } from '../src/types/index.js';
 
 import {
+  createMockBootPhase,
   createMockCoderabbitGitHubClient,
   createMockGitHubRateLimitGate,
   createMockProbeFactory,
@@ -33,8 +34,10 @@ describe('PrScanner', () => {
   let log: Logger;
   let prScannerProbe: MockPrScannerProbe;
   let rateLimitGate: ReturnType<typeof createMockGitHubRateLimitGate>;
+  let bootPhase: ReturnType<typeof createMockBootPhase>;
 
   beforeEach(() => {
+    bootPhase = createMockBootPhase();
     github = createMockCoderabbitGitHubClient();
     pullRequests = createMockPullRequestRepo();
     systemState = createMockSystemStateRepository();
@@ -50,7 +53,7 @@ describe('PrScanner', () => {
     log = createMockLogger();
   });
 
-  const createScanner = () => new PrScanner(github, pullRequests, probeFactory, systemState, config, rateLimitGate, log);
+  const createScanner = () => new PrScanner(github, pullRequests, probeFactory, systemState, config, rateLimitGate, bootPhase, log);
 
   it('discovers PRs and calls upsert with prState:open and head data for each', async () => {
     const ref1 = generateReviewRef();
@@ -88,6 +91,8 @@ describe('PrScanner', () => {
     expect(prScannerProbe.scanStarted).toHaveBeenCalledWith();
     expect(prScannerProbe.discovered).toHaveBeenCalledWith(1, 1);
     expect(prScannerProbe.completed).toHaveBeenCalledWith(1, 1, 0);
+    expect(bootPhase.scanSettled).toHaveBeenCalledWith();
+    expect(bootPhase.scanFailed).not.toHaveBeenCalled();
   });
 
   it('skips the commit timestamp fetch when the head sha is unchanged', async () => {
@@ -210,6 +215,7 @@ describe('PrScanner', () => {
     expect(prScannerProbe.scanStarted).toHaveBeenCalledTimes(1);
     expect(prScannerProbe.skipped).toHaveBeenCalledWith(expect.any(Number), intervalMs);
     expect(systemState.setLastScanStartedAt).not.toHaveBeenCalled();
+    expect(bootPhase.scanSettled).toHaveBeenCalledWith();
   });
 
   it('handles per-PR errors gracefully without stopping the scan', async () => {
@@ -267,6 +273,8 @@ describe('PrScanner', () => {
     await scanner.scan();
 
     expect(prScannerProbe.failed).toHaveBeenCalledWith(scanError);
+    expect(bootPhase.scanFailed).toHaveBeenCalledWith(scanError);
+    expect(bootPhase.scanSettled).not.toHaveBeenCalled();
   });
 
   it('handles setState failure gracefully and still completes', async () => {
@@ -309,6 +317,7 @@ describe('PrScanner', () => {
     expect(prScannerProbe.skippedRateLimit).toHaveBeenCalled();
     expect(github.listOpenPRs).not.toHaveBeenCalled();
     expect(systemState.setLastScanStartedAt).not.toHaveBeenCalled();
+    expect(bootPhase.scanSettled).toHaveBeenCalledWith();
   });
 
   it('stops the scan when a per-PR GitHub call reports a rate limit', async () => {
@@ -381,6 +390,7 @@ describe('PrScanner', () => {
     const result = await scanner.scan();
 
     expect(prScannerProbe.failed).toHaveBeenCalledWith(stateError);
+    expect(bootPhase.scanFailed).toHaveBeenCalledWith(stateError);
     expect(result).toStrictEqual({ opened: 0, updated: 0, scannedPRs: [] });
   });
 

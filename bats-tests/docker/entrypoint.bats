@@ -101,6 +101,21 @@ FAKE_MOUNTPOINT
   [[ "$output" == *"-v rabbit-maximizer-data:"* ]]
 }
 
+@test "names the first scan and the dashboard address before starting the app" {
+  run "$ENTRYPOINT"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the first GitHub scan starts now"* ]]
+  [[ "$output" == *"http://localhost:3000/"* ]]
+}
+
+@test "uses WEB_PORT in the dashboard address" {
+  WEB_PORT=4000 run "$ENTRYPOINT"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"http://localhost:4000/"* ]]
+}
+
 @test "warns when a directory sits at the configuration path" {
   mkdir -p "$SANDBOX/.env"
 

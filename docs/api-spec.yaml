@@ -27,6 +27,50 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/startup:
+    get:
+      operationId: getStartup
+      responses:
+        '200':
+          description: Boot phase of the process, read from memory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartupStatus'
+
+  /api/event-counts:
+    get:
+      operationId: getEventCounts
+      parameters:
+        - name: duration
+          in: query
+          schema:
+            type: string
+            enum: [24h, 2d, 3d, 5d, 1w]
+            default: 24h
+      responses:
+        '200':
+          description: Event counts by type for the duration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventCounts'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/tracked-prs:
+    get:
+      operationId: getTrackedPrs
+      responses:
+        '200':
+          description: Open PRs awaiting acknowledgement with no active queue item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackedPrsResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/queue:
     get:
       operationId: getQueue
@@ -184,23 +228,16 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
-  /api/dashboard-state:
+  /api/scheduler-state:
     get:
-      operationId: getDashboardState
-      parameters:
-        - name: duration
-          in: query
-          schema:
-            type: string
-            enum: [24h, 2d, 3d, 5d, 1w]
-            default: 24h
+      operationId: getSchedulerState
       responses:
         '200':
-          description: Dashboard state
+          description: Scheduler heartbeat, cooldown, pause state, and liveness
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DashboardState'
+                $ref: '#/components/schemas/SchedulerStateResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -679,9 +716,32 @@ components:
           type: integer
       additionalProperties: false
 
-    DashboardState:
+    TrackedPrsResponse:
       type: object
-      required: [lastSchedulerTickAt, nextReviewAvailableAt, pendingItems, skippedItems, eventCounts, paused, schedulerStale, trackedPrs]
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackedPr'
+      additionalProperties: false
+
+    StartupStatus:
+      type: object
+      required: [phase, detail]
+      properties:
+        phase:
+          type: string
+          enum: [starting, ready, failed]
+        detail:
+          type: string
+          nullable: true
+          description: The failure message while the phase is failed; null in every other phase
+      additionalProperties: false
+
+    SchedulerStateResponse:
+      type: object
+      required: [lastSchedulerTickAt, nextReviewAvailableAt, paused, schedulerState]
       properties:
         lastSchedulerTickAt:
           type: string
@@ -691,24 +751,12 @@ components:
           type: string
           format: date-time
           nullable: true
-        pendingItems:
-          type: array
-          items:
-            $ref: '#/components/schemas/QueueItem'
-        skippedItems:
-          type: array
-          items:
-            $ref: '#/components/schemas/QueueItem'
-        eventCounts:
-          $ref: '#/components/schemas/EventCounts'
         paused:
           type: boolean
-        schedulerStale:
-          type: boolean
-        trackedPrs:
-          type: array
-          items:
-            $ref: '#/components/schemas/TrackedPr'
+        schedulerState:
+          type: string
+          enum: [warming, live, stale]
+          description: warming until the first heartbeat, live within the stale threshold, stale after it
       additionalProperties: false
 
     IgnoreRuleMatch:
@@ -766,8 +814,34 @@ components:
 
     PublicConfig:
       type: object
-      required: [pauseNotificationInitialDelaySec, pauseNotificationRepeatIntervalSec, schedulerStaleThresholdMs]
+      required:
+        [
+          dashboardActivityDefaultDuration,
+          dashboardActivityPageSize,
+          dashboardPollIntervalSec,
+          dashboardRelativeTimeRefreshSec,
+          dashboardStartupPollIntervalSec,
+          pauseNotificationInitialDelaySec,
+          pauseNotificationRepeatIntervalSec,
+          schedulerStaleThresholdMs,
+        ]
       properties:
+        dashboardActivityDefaultDuration:
+          type: string
+          enum: [24h, 2d, 3d, 5d, 1w]
+          description: Default time range shown in the activity list
+        dashboardActivityPageSize:
+          type: integer
+          description: Number of activity list items requested per page
+        dashboardPollIntervalSec:
+          type: integer
+          description: Interval in seconds between dashboard data refreshes
+        dashboardRelativeTimeRefreshSec:
+          type: integer
+          description: Interval in seconds between relative-time label refreshes
+        dashboardStartupPollIntervalSec:
+          type: integer
+          description: Interval in seconds between startup status checks while the app is starting
         pauseNotificationInitialDelaySec:
           type: integer
           description: Delay in seconds before showing the first "paused" notification

@@ -424,7 +424,7 @@ Terminal resolutions remove the item from the effective order. Unfetchable state
 
 ## 9. System state, pause, and account guard
 
-Sources: [`systemStateRepository`](../src/db/systemStateRepository.ts), [`setPaused`](../src/routes/setPaused.ts), [`validateGitHubToken`](../src/validateGitHubToken.ts), [`parseGitHubRateLimitError`](../src/github/parseGitHubRateLimitError.ts), [`getDashboardState`](../src/routes/getDashboardState.ts).
+Sources: [`systemStateRepository`](../src/db/systemStateRepository.ts), [`setPaused`](../src/routes/setPaused.ts), [`validateGitHubToken`](../src/validateGitHubToken.ts), [`parseGitHubRateLimitError`](../src/github/parseGitHubRateLimitError.ts), [`getSchedulerState`](../src/routes/getSchedulerState.ts), [`getStartup`](../src/routes/getStartup.ts), [`BootPhase`](../src/BootPhase.ts).
 
 <a id="br-9-1"></a>
 
@@ -442,7 +442,13 @@ A single next-review-available time gates every scheduler tick. It is set by det
 
 ### Scheduler staleness
 
-The last scheduler tick time is recorded after every tick. The dashboard flags the scheduler as stale when the heartbeat is older than `SCHEDULER_STALE_TICK_MULTIPLIER` times the tick interval. This is a display signal, not a control rule.
+The last scheduler tick time is recorded after every tick. The dashboard reads one of three scheduler states: `warming` while no heartbeat exists, `live` while the heartbeat is younger than `SCHEDULER_STALE_TICK_MULTIPLIER` times the tick interval, and `stale` after that. A backend that has not ticked yet therefore reads as warming, not as a broken scheduler. This is a display signal, not a control rule.
+
+<a id="br-9-7"></a>
+
+### Boot phase
+
+The process serves the dashboard before the first GitHub scan settles. The listener starts before the token check and the detectors, and the first poll tick runs without blocking the start call. The process holds its boot phase in memory: `starting` before the first scan settles, `ready` after a scan settles without an error, and `failed` after a scan error. A skipped scan (interval gate or rate limit) counts as settled. A later successful scan clears a failed phase, and `ready` is terminal, so a failure after the first good scan never moves the phase back. `GET /api/startup` reads the phase from memory, so the image health check costs no database read. The dashboard shows a warming banner and marks each section's data unverified until the phase is ready.
 
 <a id="br-9-4"></a>
 
@@ -552,6 +558,11 @@ All keys are environment variables. Defaults are stated; validation invariants f
 | `GITHUB_API_TIMEOUT_SEC`                                                         | GitHub API call timeout                                                                                           | 10                                                                |
 | `DATABASE_URL`                                                                   | Database location                                                                                                 | `file:./data/rabbit-maximizer.db`                                 |
 | `PAUSE_NOTIFICATION_INITIAL_DELAY_SEC`, `PAUSE_NOTIFICATION_REPEAT_INTERVAL_SEC` | Pause-notification timing (dashboard configuration)                                                               | 1800, 900                                                         |
+| `DASHBOARD_ACTIVITY_DEFAULT_DURATION`                                            | Default time range shown in the activity list                                                                     | `2d`                                                              |
+| `DASHBOARD_ACTIVITY_PAGE_SIZE`                                                   | Number of activity list items requested per page                                                                  | 50                                                                |
+| `DASHBOARD_POLL_INTERVAL_SEC`                                                    | Interval between dashboard data refreshes                                                                         | 30                                                                |
+| `DASHBOARD_RELATIVE_TIME_REFRESH_SEC`                                            | Interval between relative-time label refreshes                                                                    | 60                                                                |
+| `DASHBOARD_STARTUP_POLL_INTERVAL_SEC`                                            | Interval between dashboard startup status checks                                                                  | 1                                                                 |
 
 Validation invariants: backoff max must be at least backoff base; retrigger spacing must be at least the poll interval and strictly less than the account cooldown; the review-detection lookback must be at most twice the account cooldown; webhook mode requires both the webhook secret and the tunnel URL; every entry of `IGNORE_AUTHORS` and `IGNORE_TITLES` must be non-empty and must compile as a regular expression.
 

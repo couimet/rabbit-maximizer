@@ -3,7 +3,6 @@ export type { ActivityStatus } from './ActivityStatus.js';
 export type { AlreadyReviewedComment } from './AlreadyReviewedComment.js';
 export type { ActivityListItemResponse } from './api.js';
 export type {
-  DashboardStateResponse,
   EventCountsResponse,
   EventEntryResponse,
   PaginatedEventsResponse,
@@ -12,8 +11,11 @@ export type {
   PublicConfigResponse,
   QueueItemResponse,
   QueueOrderResponse,
+  SchedulerStateResponse,
+  StartupStatusResponse,
   SummaryResponse,
   TrackedPrResponse,
+  TrackedPrsResponse,
 } from './api.js';
 export type { CoderabbitReviewVerdict, CoderabbitReviewVerdictState } from './CoderabbitReviewVerdict.js';
 export type { CommentClassification } from './CommentClassification.js';
@@ -77,6 +79,7 @@ export type { RunIdentity } from './RunIdentity.js';
 export type { ScannedPR } from './ScannedPR.js';
 export type { ScanResult } from './ScanResult.js';
 export type { StaleOpenPR } from './StaleOpenPR.js';
+export type { StartupStatus } from './StartupStatus.js';
 export type { SubmittedReviewFields } from './SubmittedReviewFields.js';
 export type { SubmittedReviewRaw } from './SubmittedReviewRaw.js';
 export type { TickGuardOutcome } from './TickGuardOutcome.js';

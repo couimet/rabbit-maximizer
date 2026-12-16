@@ -83,7 +83,9 @@ IMAGE_REF=rabbit-maximizer:local ENV_FILE=.env.ci pnpm docker:smoke-test
 
 The published image holds the server and the dashboard. The repository ships `compose.yml`, and the same container starts with one `docker run` command when you prefer no Compose. Both forms publish port 3000, where the dashboard answers. Open `http://<host>:3000`, with the machine name or its IP address in place of `<host>`.
 
-The dashboard API has no authentication. Keep the host on a trusted network, or add an authenticated proxy for access from outside it.
+The image carries a health check that reads `GET /api/startup`. `docker ps` shows `starting` while the container warms up and `healthy` once the listener answers. The first GitHub scan runs in the background after the listener starts, so the dashboard opens within a second and shows a warming banner until the scan settles.
+
+The dashboard API has no authentication. Keep the host on a trusted network, or add an authenticated proxy for access outside it.
 
 #### With Docker Compose
 

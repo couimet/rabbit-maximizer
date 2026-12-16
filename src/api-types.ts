@@ -20,6 +20,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/startup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getStartup'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/event-counts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getEventCounts'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tracked-prs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getTrackedPrs'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue': {
     parameters: {
       query?: never;
@@ -116,14 +164,14 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/dashboard-state': {
+  '/api/scheduler-state': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get: operations['getDashboardState'];
+    get: operations['getSchedulerState'];
     put?: never;
     post?: never;
     delete?: never;
@@ -374,17 +422,26 @@ export interface components {
       retriggered: number;
       failed: number;
     };
-    DashboardState: {
+    TrackedPrsResponse: {
+      data: components['schemas']['TrackedPr'][];
+    };
+    StartupStatus: {
+      /** @enum {string} */
+      phase: 'starting' | 'ready' | 'failed';
+      /** @description The failure message while the phase is failed; null in every other phase */
+      detail: string | null;
+    };
+    SchedulerStateResponse: {
       /** Format: date-time */
       lastSchedulerTickAt: string | null;
       /** Format: date-time */
       nextReviewAvailableAt: string | null;
-      pendingItems: components['schemas']['QueueItem'][];
-      skippedItems: components['schemas']['QueueItem'][];
-      eventCounts: components['schemas']['EventCounts'];
       paused: boolean;
-      schedulerStale: boolean;
-      trackedPrs: components['schemas']['TrackedPr'][];
+      /**
+       * @description warming until the first heartbeat, live within the stale threshold, stale after it
+       * @enum {string}
+       */
+      schedulerState: 'warming' | 'live' | 'stale';
     };
     IgnoreRuleMatch: {
       /** @enum {string} */
@@ -409,6 +466,19 @@ export interface components {
       paused: boolean;
     };
     PublicConfig: {
+      /**
+       * @description Default time range shown in the activity list
+       * @enum {string}
+       */
+      dashboardActivityDefaultDuration: '24h' | '2d' | '3d' | '5d' | '1w';
+      /** @description Number of activity list items requested per page */
+      dashboardActivityPageSize: number;
+      /** @description Interval in seconds between dashboard data refreshes */
+      dashboardPollIntervalSec: number;
+      /** @description Interval in seconds between relative-time label refreshes */
+      dashboardRelativeTimeRefreshSec: number;
+      /** @description Interval in seconds between startup status checks while the app is starting */
+      dashboardStartupPollIntervalSec: number;
       /** @description Delay in seconds before showing the first "paused" notification */
       pauseNotificationInitialDelaySec: number;
       /** @description Interval in seconds between repeat "paused" notifications */
@@ -491,6 +561,70 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Summary'];
+        };
+      };
+      500: components['responses']['InternalError'];
+    };
+  };
+  getStartup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Boot phase of the process, read from memory */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StartupStatus'];
+        };
+      };
+    };
+  };
+  getEventCounts: {
+    parameters: {
+      query?: {
+        duration?: '24h' | '2d' | '3d' | '5d' | '1w';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Event counts by type for the duration */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EventCounts'];
+        };
+      };
+      500: components['responses']['InternalError'];
+    };
+  };
+  getTrackedPrs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Open PRs awaiting acknowledgement with no active queue item */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrackedPrsResponse'];
         };
       };
       500: components['responses']['InternalError'];
@@ -693,24 +827,22 @@ export interface operations {
       500: components['responses']['InternalError'];
     };
   };
-  getDashboardState: {
+  getSchedulerState: {
     parameters: {
-      query?: {
-        duration?: '24h' | '2d' | '3d' | '5d' | '1w';
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description Dashboard state */
+      /** @description Scheduler heartbeat, cooldown, pause state, and liveness */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DashboardState'];
+          'application/json': components['schemas']['SchedulerStateResponse'];
         };
       };
       500: components['responses']['InternalError'];

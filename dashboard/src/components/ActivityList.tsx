@@ -2,18 +2,12 @@ import type { ActivityListItemResponse } from '../../../src/types/index.js';
 import { type Duration, formatRelativeTime, resolveDurationSince } from '../../../src/utils/index.js';
 import { safeDeriveActivityStatus } from '../activityState.js';
 import { fetchActivityList, markResolved, requeue } from '../api.js';
-import { useErrorContext } from '../context/index.js';
+import { useDashboardConfig, useErrorContext } from '../context/index.js';
 import { prUrl, repoUrl } from '../githubUrl.js';
 
-import { ConfirmDialog, DurationSelect, formatElapsed, STATE_CLASS, STATE_LABEL } from './index.js';
+import { ConfirmDialog, DurationSelect, formatElapsed, STATE_CLASS, STATE_LABEL, UnverifiedNote } from './index.js';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-const PAGE_SIZE = 50;
-const POLL_INTERVAL_MS = 30_000;
-const RELATIVE_TIME_REFRESH_MS = 60_000;
-
-const ACTIVITY_LIST_DEFAULT_DURATION = '2d';
 
 /* c8 ignore next 2 — both branches tested but V8 coverage cannot track arrow-function ternaries in React render paths */
 const formatActivityTime = (item: ActivityListItemResponse): string => (item.last_activity_at != null ? formatRelativeTime(item.last_activity_at) : '—');
@@ -27,7 +21,8 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const { reportError, dismissError } = useErrorContext();
-  const [duration, setDuration] = useState<Duration>(ACTIVITY_LIST_DEFAULT_DURATION);
+  const { pollIntervalMs, activityPageSize, relativeTimeRefreshMs, activityDefaultDuration } = useDashboardConfig();
+  const [duration, setDuration] = useState<Duration>(activityDefaultDuration);
   const [confirmRequeueUuid, setConfirmRequeueUuid] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
@@ -47,7 +42,7 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
       requestIdRef.current += 1;
       const requestId = requestIdRef.current;
       setLoading(true);
-      fetchActivityList(resolveDurationSince(duration), pageNum, PAGE_SIZE)
+      fetchActivityList(resolveDurationSince(duration), pageNum, activityPageSize)
         .then((res) => {
           /* c8 ignore next 2 — cleanup guards: unmount and stale request detection */
           if (!mountedRef.current) return;
@@ -70,22 +65,22 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
           setLoading(false);
         });
     },
-    [duration, reportError, dismissError],
+    [duration, reportError, dismissError, activityPageSize],
   );
 
   useEffect(() => {
     setPage(1);
     setItems([]);
     fetchData(1, false);
-    const intervalId = setInterval(() => fetchData(1, false), POLL_INTERVAL_MS);
+    const intervalId = setInterval(() => fetchData(1, false), pollIntervalMs);
     return () => clearInterval(intervalId);
-  }, [fetchData]);
+  }, [fetchData, pollIntervalMs]);
 
   // Relative-time re-render tick — cosmetic DOM refresh for "2h ago" display
   useEffect(() => {
-    const intervalId = setInterval(() => setTick((t) => t + 1), RELATIVE_TIME_REFRESH_MS);
+    const intervalId = setInterval(() => setTick((t) => t + 1), relativeTimeRefreshMs);
     return () => clearInterval(intervalId);
-  }, []);
+  }, [relativeTimeRefreshMs]);
 
   const handleLoadMore = () => {
     const nextPage = page + 1;
@@ -133,6 +128,7 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
         Activity List — <DurationSelect value={duration} onChange={setDuration} aria-label="Activity time range" />
       </h3>
 
+      <UnverifiedNote />
       {schedulerStale && (
         <div className="scheduler-stale-banner">
           <div>Scheduler may be down — no heartbeat for {formatElapsed(lastSchedulerTickAt) ?? 'unknown'}</div>

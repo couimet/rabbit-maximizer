@@ -1,10 +1,13 @@
 import type {
   ActivityListItemResponse,
-  DashboardStateResponse,
+  EventCountsResponse,
   EventEntryResponse,
   PublicConfigResponse,
   QueueItemResponse,
+  SchedulerStateResponse,
+  StartupStatusResponse,
   SummaryResponse,
+  TrackedPrsResponse,
 } from '../../src/types/index.js';
 
 import { buildQueryString } from './queryParams.js';
@@ -35,10 +38,16 @@ export const fetchSummary = (duration?: string): Promise<SummaryResponse> => {
 
 export const fetchConfig = (): Promise<PublicConfigResponse> => fetchJson<PublicConfigResponse>(`${API_BASE}/config`);
 
-export const fetchDashboardState = (duration?: string): Promise<DashboardStateResponse> => {
+export const fetchSchedulerState = (): Promise<SchedulerStateResponse> => fetchJson<SchedulerStateResponse>(`${API_BASE}/scheduler-state`);
+
+export const fetchStartupStatus = (): Promise<StartupStatusResponse> => fetchJson<StartupStatusResponse>(`${API_BASE}/startup`);
+
+export const fetchEventCounts = (duration?: string): Promise<EventCountsResponse> => {
   const params = buildQueryString({ duration });
-  return fetchJson<DashboardStateResponse>(`${API_BASE}/dashboard-state${params}`);
+  return fetchJson<EventCountsResponse>(`${API_BASE}/event-counts${params}`);
 };
+
+export const fetchTrackedPrs = (): Promise<TrackedPrsResponse> => fetchJson<TrackedPrsResponse>(`${API_BASE}/tracked-prs`);
 
 export const fetchQueue = (page: number, pageSize: number): Promise<PaginatedResponse<QueueItemResponse>> =>
   fetchJson<PaginatedResponse<QueueItemResponse>>(`${API_BASE}/queue${buildQueryString({ page, pageSize })}`);

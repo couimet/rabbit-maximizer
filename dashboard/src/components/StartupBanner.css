@@ -1,0 +1,44 @@
+.startup-banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #d9c9a3;
+  border-left: 6px solid #c98a3c;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #472e22;
+}
+
+.startup-banner--failed {
+  border-left-color: #a33a2a;
+  background: #fdece8;
+}
+
+.startup-banner__logo {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.startup-banner__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.95rem;
+}
+
+.startup-banner__title {
+  font-weight: 600;
+}
+
+.unverified-note {
+  margin: 4px 0 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #f4f0e7;
+  color: #8a6a52;
+  font-size: 0.85rem;
+  font-style: italic;
+}

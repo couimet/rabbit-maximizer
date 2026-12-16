@@ -20,7 +20,7 @@ ENV_FILE="${ENV_FILE:?ENV_FILE is required}"
 CONTAINER_NAME='rabbit-maximizer-smoke'
 HEALTH_POLL_COUNT=30
 HEALTH_POLL_INTERVAL_SEC=2
-HEALTH_PATH='/api/summary'
+HEALTH_PATH='/api/startup'
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "configuration file not found at $ENV_FILE" >&2

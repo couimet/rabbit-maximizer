@@ -6,22 +6,25 @@ import { hasBuiltDashboard } from './node-utils/index.js';
 import {
   createGetActivityListHandler,
   createGetConfigHandler,
-  createGetDashboardStateHandler,
+  createGetEventCountsHandler,
   createGetEventsHandler,
   createGetQueueHandler,
   createGetQueueOrderHandler,
+  createGetSchedulerStateHandler,
+  createGetStartupHandler,
   createGetSummaryHandler,
+  createGetTrackedPrsHandler,
   createMarkReviewedHandler,
   createMoveQueueOrderHandler,
   createMoveToTopHandler,
   createRequeueHandler,
   createRetriggerNowHandler,
   createSetPausedHandler,
-  trySetupVite,
+  setupVite,
 } from './routes/index.js';
 import type { Config } from './config.js';
 import { isProduction } from './domain.js';
-import type { ReviewTrigger } from './services.js';
+import type { BootPhase, ReviewTrigger } from './services.js';
 
 import type { Logger } from '@couimet/logger-contract';
 import type { PrismaClient } from '@prisma/client';
@@ -41,6 +44,7 @@ const HELMET_OPTIONS: HelmetOptions = {
 };
 
 export interface ExpressDeps {
+  bootPhase: BootPhase;
   config: Config;
   /**
    * Dashboard project root, which is also the Vite dev root. The production
@@ -71,6 +75,7 @@ export interface ExpressApp {
 export const setupExpress = async (deps: ExpressDeps): Promise<ExpressApp> => {
   const {
     activityListMapper,
+    bootPhase,
     config,
     dashboardDir,
     eventCountsMapper,
@@ -100,24 +105,13 @@ export const setupExpress = async (deps: ExpressDeps): Promise<ExpressApp> => {
   const app = createExpressAppWithExecutionContext({ logger, helmet: production, helmetOptions: HELMET_OPTIONS });
 
   app.use(express.json());
+  app.get('/api/startup', createGetStartupHandler(bootPhase));
   app.get('/api/summary', createGetSummaryHandler(queueRepo, eventRepo, queueItemMapper, eventCountsMapper, logger));
   app.get('/api/queue', createGetQueueHandler(queueRepo, queueItemMapper, logger));
   app.get('/api/config', createGetConfigHandler(config, logger));
-  app.get(
-    '/api/dashboard-state',
-    createGetDashboardStateHandler(
-      queueOrderRepo,
-      queueRepo,
-      eventRepo,
-      systemStateRepo,
-      pullRequestRepo,
-      queueItemMapper,
-      eventCountsMapper,
-      trackedPrMapper,
-      logger,
-      config,
-    ),
-  );
+  app.get('/api/scheduler-state', createGetSchedulerStateHandler(systemStateRepo, config, logger));
+  app.get('/api/event-counts', createGetEventCountsHandler(eventRepo, eventCountsMapper, logger));
+  app.get('/api/tracked-prs', createGetTrackedPrsHandler(pullRequestRepo, trackedPrMapper, logger));
   app.get('/api/queue/order', createGetQueueOrderHandler(queueOrderRepo, queueItemMapper, logger));
   app.post('/api/queue/order/move', createMoveQueueOrderHandler(queueOrderRepo, queueItemMapper, logger));
   app.post('/api/queue/order/move-to-top', createMoveToTopHandler(queueOrderRepo, logger));
@@ -131,7 +125,13 @@ export const setupExpress = async (deps: ExpressDeps): Promise<ExpressApp> => {
   if (production) {
     app.use(express.static(builtDashboardDir));
   } else {
-    trySetupVite(app, logger, port, dashboardDir);
+    // Await the dev server before the listener starts, so the first request
+    // always reaches the middleware that renders the dashboard.
+    try {
+      await setupVite(app, logger, port, dashboardDir);
+    } catch (error) {
+      logger.warn({ fn: 'setupExpress', error }, 'Vite dev server not available (dashboard directory may not exist yet)');
+    }
   }
 
   let server: ReturnType<typeof app.listen>;

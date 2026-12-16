@@ -164,6 +164,36 @@ describe('parseConfig', () => {
     expect(result.value.DETECTION_MODE).toBe('poll');
   });
 
+  it('reads DASHBOARD_POLL_INTERVAL_SEC from the environment', () => {
+    const result = parseConfig(env(BASE, { DASHBOARD_POLL_INTERVAL_SEC: '15' }));
+
+    expect(result.value.DASHBOARD_POLL_INTERVAL_SEC).toBe(15);
+  });
+
+  it('reads DASHBOARD_STARTUP_POLL_INTERVAL_SEC from the environment', () => {
+    const result = parseConfig(env(BASE, { DASHBOARD_STARTUP_POLL_INTERVAL_SEC: '2' }));
+
+    expect(result.value.DASHBOARD_STARTUP_POLL_INTERVAL_SEC).toBe(2);
+  });
+
+  it('reads DASHBOARD_ACTIVITY_DEFAULT_DURATION from the environment', () => {
+    const result = parseConfig(env(BASE, { DASHBOARD_ACTIVITY_DEFAULT_DURATION: '1w' }));
+
+    expect(result.value.DASHBOARD_ACTIVITY_DEFAULT_DURATION).toBe('1w');
+  });
+
+  it('reads DASHBOARD_ACTIVITY_PAGE_SIZE from the environment', () => {
+    const result = parseConfig(env(BASE, { DASHBOARD_ACTIVITY_PAGE_SIZE: '25' }));
+
+    expect(result.value.DASHBOARD_ACTIVITY_PAGE_SIZE).toBe(25);
+  });
+
+  it('reads DASHBOARD_RELATIVE_TIME_REFRESH_SEC from the environment', () => {
+    const result = parseConfig(env(BASE, { DASHBOARD_RELATIVE_TIME_REFRESH_SEC: '45' }));
+
+    expect(result.value.DASHBOARD_RELATIVE_TIME_REFRESH_SEC).toBe(45);
+  });
+
   it('applies default WEB_PORT of 3000 when absent', () => {
     const result = parseConfig(BASE);
 
