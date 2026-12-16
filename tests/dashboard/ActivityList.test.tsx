@@ -7,7 +7,7 @@ import { generateQueueItemResponseData, generateReviewRef, TEST_DASHBOARD_CONFIG
 import '@testing-library/jest-dom/jest-globals';
 import { getUuid } from '@couimet/dynamic-testing';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StatusCodes } from 'http-status-codes';
 import { type ReactElement, StrictMode } from 'react';
 
@@ -86,6 +86,25 @@ describe('ActivityList', () => {
 
       await waitFor(() => expect(screen.getByText(item.pr_title + ' (#' + item.pr_number + ')')).toBeInTheDocument());
       expect(screen.getByText('by ' + item.author_login)).toBeInTheDocument();
+    });
+
+    it('keeps API row order and shows each row last_activity_at', async () => {
+      jest.useFakeTimers();
+      const fixedNow = new Date('2026-07-01T12:00:00.000Z');
+      jest.setSystemTime(fixedNow);
+      const olderItem = makeItem({ pr_number: 111, last_activity_at: '2026-07-01T10:00:00.000Z' });
+      const newerItem = makeItem({ pr_number: 222, last_activity_at: '2026-07-01T11:55:00.000Z' });
+      mockActivityListEndpoint({ data: [olderItem, newerItem], total: 2, page: FIRST_PAGE, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText(olderItem.pr_title + ' (#' + olderItem.pr_number + ')')).toBeInTheDocument());
+
+      const rows = screen.getAllByRole('row');
+      expect(rows).toHaveLength(3);
+      expect(within(rows[1]).getByText(olderItem.pr_title + ' (#' + olderItem.pr_number + ')')).toBeInTheDocument();
+      expect(within(rows[1]).getByText('2h ago')).toBeInTheDocument();
+      expect(within(rows[2]).getByText(newerItem.pr_title + ' (#' + newerItem.pr_number + ')')).toBeInTheDocument();
+      expect(within(rows[2]).getByText('5m ago')).toBeInTheDocument();
     });
 
     it('shows empty message when no items exist', async () => {

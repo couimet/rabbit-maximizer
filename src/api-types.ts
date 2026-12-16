@@ -372,7 +372,10 @@ export interface components {
       retrigger_count: number;
       /** Format: date-time */
       last_coderabbit_acknowledged_at?: string | null;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description Maximum of created_at, retriggered_at, failed_at, and resolved_at; /api/activity-list orders and filters by this value
+       */
       last_activity_at: string;
     };
     /** @enum {string} */
