@@ -521,6 +521,32 @@ describe('parseEventRow', () => {
     expect(result.payload).toStrictEqual({ reason });
   });
 
+  it('parses a head_drift_recovered event with the reviewed head sha', () => {
+    const headSha = getUniqueString({ prefix: 'head-' });
+    const reviewedHeadSha = getUniqueString({ prefix: 'reviewed-head-' });
+    const row = generateEventHydrationData({
+      type: 'head_drift_recovered',
+      payload: JSON.stringify({ head_sha: headSha, reviewed_head_sha: reviewedHeadSha }),
+    });
+
+    const result = parseEventRow(row);
+
+    expect(result.type).toBe('head_drift_recovered');
+    expect(result.payload).toStrictEqual({ head_sha: headSha, reviewed_head_sha: reviewedHeadSha });
+  });
+
+  it('parses a head_drift_recovered event with no reviewed head sha', () => {
+    const headSha = getUniqueString({ prefix: 'head-' });
+    const row = generateEventHydrationData({
+      type: 'head_drift_recovered',
+      payload: JSON.stringify({ head_sha: headSha }),
+    });
+
+    const result = parseEventRow(row);
+
+    expect(result.payload).toStrictEqual({ head_sha: headSha });
+  });
+
   it('throws for an unknown event type', () => {
     const row = generateEventHydrationData({ type: 'bogus', payload: '{}' });
     expect(() => parseEventRow(row)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {

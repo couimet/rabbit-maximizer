@@ -10,6 +10,7 @@ export { createMockDirectCommentChecker } from './createMockDirectCommentChecker
 export { createMockEditDetector } from './createMockEditDetector.js';
 export { createMockEventRepo } from './createMockEventRepo.js';
 export { createMockFetch } from './createMockFetch.js';
+export { createMockHeadDriftRecoverer } from './createMockHeadDriftRecoverer.js';
 export type {
   MockIssuesRest,
   MockOctokitOptions,
@@ -39,6 +40,7 @@ export type {
   MockDirectCommentCheckProbe,
   MockEnqueueProbe,
   MockExclusionSweeperProbe,
+  MockHeadDriftProbe,
   MockMarkQueueItemReviewedProbe,
   MockPrScannerProbe,
   MockPrunerProbe,
@@ -52,6 +54,7 @@ export {
   createMockDirectCommentCheckProbe,
   createMockEnqueueProbe,
   createMockExclusionSweeperProbe,
+  createMockHeadDriftProbe,
   createMockMarkQueueItemReviewedProbe,
   createMockPrScannerProbe,
   createMockPrunerProbe,
