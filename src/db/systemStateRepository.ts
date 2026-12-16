@@ -222,4 +222,24 @@ export class SystemStateRepository extends BasePrismaRepository {
     await this.setState(StateKey.lastScanStartedAt, ts, tx);
     this.log.info({ fn: 'setLastScanStartedAt', ts }, 'Last scan started timestamp updated');
   }
+
+  // eslint-disable-next-line require-await
+  async getLastPollStartedAt(tx: Prisma.TransactionClient | undefined): Promise<Date | undefined> {
+    return this.getState(StateKey.lastPollStartedAt, tx);
+  }
+
+  // eslint-disable-next-line require-await
+  async getLastPollCompletedAt(tx: Prisma.TransactionClient | undefined): Promise<Date | undefined> {
+    return this.getState(StateKey.lastPollCompletedAt, tx);
+  }
+
+  async setLastPollStartedAt(ts: Date, tx: Prisma.TransactionClient | undefined): Promise<void> {
+    await this.setState(StateKey.lastPollStartedAt, ts, tx);
+    this.log.info({ fn: 'setLastPollStartedAt', ts }, 'Last poll started timestamp updated');
+  }
+
+  async setLastPollCompletedAt(ts: Date, tx: Prisma.TransactionClient | undefined): Promise<void> {
+    await this.setState(StateKey.lastPollCompletedAt, ts, tx);
+    this.log.info({ fn: 'setLastPollCompletedAt', ts }, 'Last poll completed timestamp updated');
+  }
 }

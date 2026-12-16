@@ -137,6 +137,85 @@ describe('PollDetector', () => {
     });
   });
 
+  describe('poll tick markers', () => {
+    it('persists the poll start before the quota read and the completion after the tick', async () => {
+      deps.github.searchReviewLimitComments.mockResolvedValue([]);
+
+      const detector = createDetector();
+      const { stop } = await detector.start();
+
+      await drainMicrotasks(TICK_DEPTH);
+
+      expect(deps.systemStateRepo.setLastPollStartedAt).toHaveBeenCalledWith(frozenNow, undefined);
+      expect(deps.systemStateRepo.setLastPollStartedAt.mock.invocationCallOrder[0]).toBeLessThan(deps.github.getQuota.mock.invocationCallOrder[0]);
+      expect(deps.systemStateRepo.setLastPollCompletedAt).toHaveBeenCalledWith(frozenNow, undefined);
+
+      await stop();
+    });
+
+    it('persists the poll completion when the quota read stops the tick', async () => {
+      deps.github.getQuota.mockRejectedValue(new Error('quota unavailable'));
+
+      const detector = createDetector();
+      const { stop } = await detector.start();
+
+      await drainMicrotasks(TICK_DEPTH);
+
+      expect(deps.systemStateRepo.setLastPollCompletedAt).toHaveBeenCalledWith(frozenNow, undefined);
+
+      await stop();
+    });
+
+    it('persists the poll completion when a mid-tick rate limit stops the tick', async () => {
+      const rateLimitError = { status: 429, response: { headers: { 'retry-after': String(SECONDARY_LIMIT_RETRY_AFTER_SEC) } } };
+      deps.directCommentChecker.check.mockImplementation(async () => {
+        await deps.gate.recordError(rateLimitError);
+        return [];
+      });
+      deps.github.searchReviewLimitComments.mockResolvedValue([]);
+
+      const detector = createDetector();
+      const { stop } = await detector.start();
+
+      await drainMicrotasks(TICK_DEPTH);
+
+      expect(deps.systemStateRepo.setLastPollCompletedAt).toHaveBeenCalledWith(frozenNow, undefined);
+
+      await stop();
+    });
+
+    it('warns and continues when persisting the poll start fails', async () => {
+      const persistError = new Error('DB write failed');
+      deps.systemStateRepo.setLastPollStartedAt.mockRejectedValue(persistError);
+      deps.github.searchReviewLimitComments.mockResolvedValue([]);
+
+      const detector = createDetector();
+      const { stop } = await detector.start();
+
+      await drainMicrotasks(TICK_DEPTH);
+
+      expect(deps.logger.warn).toHaveBeenCalledWith({ fn: 'PollDetector.tick', error: persistError }, 'Failed to persist lastPollStartedAt; continuing');
+      expect(deps.github.searchReviewLimitComments).toHaveBeenCalledTimes(1);
+
+      await stop();
+    });
+
+    it('warns when persisting the poll completion fails', async () => {
+      const persistError = new Error('DB write failed');
+      deps.systemStateRepo.setLastPollCompletedAt.mockRejectedValue(persistError);
+      deps.github.searchReviewLimitComments.mockResolvedValue([]);
+
+      const detector = createDetector();
+      const { stop } = await detector.start();
+
+      await drainMicrotasks(TICK_DEPTH);
+
+      expect(deps.logger.warn).toHaveBeenCalledWith({ fn: 'PollDetector.tick', error: persistError }, 'Failed to persist lastPollCompletedAt; continuing');
+
+      await stop();
+    });
+  });
+
   describe('detection', () => {
     it('fetches body, verifies markers, and fires onDetected callback', async () => {
       const comment = generateDetectedCommentHydrationData();

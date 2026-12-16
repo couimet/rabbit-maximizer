@@ -95,6 +95,31 @@ export class PollDetector extends IntervalService {
 
   protected async executeTick(): Promise<void> {
     const logCtx: LoggingContext = { fn: 'PollDetector.tick' };
+    try {
+      await this.persistPollStarted(logCtx);
+      await this.runTick(logCtx);
+    } finally {
+      await this.persistPollCompleted(logCtx);
+    }
+  }
+
+  private async persistPollStarted(logCtx: LoggingContext): Promise<void> {
+    try {
+      await this.systemStateRepo.setLastPollStartedAt(new Date(), undefined);
+    } catch (error) {
+      this.log.warn({ ...logCtx, error }, 'Failed to persist lastPollStartedAt; continuing');
+    }
+  }
+
+  private async persistPollCompleted(logCtx: LoggingContext): Promise<void> {
+    try {
+      await this.systemStateRepo.setLastPollCompletedAt(new Date(), undefined);
+    } catch (error) {
+      this.log.warn({ ...logCtx, error }, 'Failed to persist lastPollCompletedAt; continuing');
+    }
+  }
+
+  private async runTick(logCtx: LoggingContext): Promise<void> {
     if (!(await this.logQuota(logCtx))) {
       return;
     }
