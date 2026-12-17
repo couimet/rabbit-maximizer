@@ -1,8 +1,9 @@
 import { PrState, QueueStatus } from '../../src/domain.js';
-import { ReviewQueueToActivityListItemMapper } from '../../src/mappers/index.js';
+import { ActivityStatusMapper, ReviewQueueToActivityListItemMapper } from '../../src/mappers/index.js';
 import { generateQueueItemHydrationData } from '../helpers/index.js';
 
 import { getUniqueDate, getUuid } from '@couimet/dynamic-testing';
+import { createMockLogger } from '@couimet/logger-contract-testing';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 const ONE_DAY_MS = 86_400_000;
@@ -27,11 +28,12 @@ describe('ReviewQueueToActivityListItemMapper', () => {
             coderabbitReview: undefined,
             reviewCount: 0,
             retriggerCount: 0,
+            sourceCommentType: undefined,
           })),
         ),
       ),
     };
-    mapper = new ReviewQueueToActivityListItemMapper(enricher as any);
+    mapper = new ReviewQueueToActivityListItemMapper(enricher as any, new ActivityStatusMapper(createMockLogger()));
   });
 
   it('maps enriched items to ActivityListItemResponse', async () => {
@@ -67,6 +69,12 @@ describe('ReviewQueueToActivityListItemMapper', () => {
       retrigger_comment_url: null,
       run_id: runId,
       source_comment_url: 'https://gh/c/1',
+      source_comment_type: null,
+      activity_status: {
+        state: 'pending',
+        link_url: 'https://gh/c/1',
+        source_badge: { kind: 'comment_gone' },
+      },
       last_review_url: null,
       last_review_state: null,
       review_count: 0,

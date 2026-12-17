@@ -5,6 +5,7 @@
  * identifiers here as the service graph grows.
  */
 export const TYPES = {
+  ActivityStatusMapper: Symbol.for('ActivityStatusMapper'),
   BootPhase: Symbol.for('BootPhase'),
   CoderabbitCommentClassifier: Symbol.for('CoderabbitCommentClassifier'),
   CoderabbitCommentRepository: Symbol.for('CoderabbitCommentRepository'),

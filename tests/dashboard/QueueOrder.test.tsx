@@ -476,9 +476,14 @@ describe('QueueOrder', () => {
       expect(rows[1].classList.contains('row-waiting')).toBe(false);
     });
 
-    it('renders a plain label when the item has no source comment URL', () => {
+    it('renders a plain Queued pill and source badge from the server activity status', () => {
       renderQueueOrder({
-        items: [makeQueueItem({ status: 'pending', source_comment_url: undefined })],
+        items: [
+          makeQueueItem({
+            status: 'pending',
+            activity_status: { state: 'pending', link_url: null, source_badge: { kind: 'rate_limit' } },
+          }),
+        ],
         onMoveComplete: defaultOnMoveComplete,
         paused: false,
         schedulerStale: false,
@@ -486,9 +491,11 @@ describe('QueueOrder', () => {
         lastSchedulerTickAt: null,
       });
 
-      const pill = screen.getByText('Pending');
+      const pill = screen.getByText('Queued');
       expect(pill.tagName).toBe('SPAN');
       expect(pill).toHaveClass('status-pill', 'pending');
+      expect(screen.getByText('rate limit')).toBeInTheDocument();
+      expect(screen.getByText('rate limit')).toHaveClass('source-badge');
     });
   });
 

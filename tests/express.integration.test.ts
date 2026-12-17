@@ -1,5 +1,5 @@
 import { setupExpress } from '../src/express.js';
-import { EventCountsMapper, EventEntryMapper, QueueItemMapper, TrackedPrMapper } from '../src/mappers/index.js';
+import { ActivityStatusMapper, EventCountsMapper, EventEntryMapper, QueueItemMapper, TrackedPrMapper } from '../src/mappers/index.js';
 import { hasBuiltDashboard } from '../src/node-utils/index.js';
 import { IgnoreRules } from '../src/services.js';
 
@@ -49,7 +49,7 @@ describe('setupExpress in production', () => {
       dashboardDir: DASHBOARD_DIR,
       eventCountsMapper: new EventCountsMapper(),
       eventEntryMapper: new EventEntryMapper(),
-      queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher()),
+      queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher(), new ActivityStatusMapper(createMockLogger())),
       queueRepo: createMockQueueRepo(),
       queueOrderRepo: createMockQueueOrderRepo(),
       eventRepo: createMockEventRepo(),

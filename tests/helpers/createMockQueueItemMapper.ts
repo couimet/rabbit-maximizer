@@ -1,5 +1,8 @@
-import { QueueItemMapper } from '../../src/mappers/index.js';
+import { ActivityStatusMapper, QueueItemMapper } from '../../src/mappers/index.js';
 
 import { createMockQueueItemEnricher } from './createMockQueueItemEnricher.js';
 
-export const createMockQueueItemMapper = (): QueueItemMapper => new QueueItemMapper(createMockQueueItemEnricher());
+import { createMockLogger } from '@couimet/logger-contract-testing';
+
+export const createMockQueueItemMapper = (): QueueItemMapper =>
+  new QueueItemMapper(createMockQueueItemEnricher(), new ActivityStatusMapper(createMockLogger()));

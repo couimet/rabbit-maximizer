@@ -1,4 +1,4 @@
-import { EventCountsMapper, EventEntryMapper, QueueItemMapper, TrackedPrMapper } from '../src/mappers/index.js';
+import { ActivityStatusMapper, EventCountsMapper, EventEntryMapper, QueueItemMapper, TrackedPrMapper } from '../src/mappers/index.js';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import express from 'express';
@@ -72,7 +72,7 @@ describe('setupExpress', () => {
       dashboardDir: servedDir,
       eventCountsMapper: new EventCountsMapper(),
       eventEntryMapper: new EventEntryMapper(),
-      queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher()),
+      queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher(), new ActivityStatusMapper(createMockLogger())),
       queueRepo: createMockQueueRepo(),
       queueOrderRepo: createMockQueueOrderRepo(),
       eventRepo: createMockEventRepo(),
@@ -188,7 +188,7 @@ describe('setupExpress', () => {
           dashboardDir,
           eventCountsMapper: new EventCountsMapper(),
           eventEntryMapper: new EventEntryMapper(),
-          queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher()),
+          queueItemMapper: new QueueItemMapper(createMockQueueItemEnricher(), new ActivityStatusMapper(createMockLogger())),
           queueRepo: createMockQueueRepo(),
           queueOrderRepo: createMockQueueOrderRepo(),
           eventRepo: createMockEventRepo(),

@@ -2,6 +2,7 @@
 import type { components } from '../api-types.js';
 
 export type ActivityListItemResponse = components['schemas']['ActivityListItem'];
+export type ActivityStatusResponse = components['schemas']['ActivityStatus'];
 export type QueueItemResponse = components['schemas']['QueueItem'];
 export type EventEntryResponse = components['schemas']['EventEntry'];
 export type EventCountsResponse = components['schemas']['EventCounts'];

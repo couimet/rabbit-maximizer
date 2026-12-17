@@ -6,7 +6,6 @@ export enum ActivityState {
   prClosed = 'pr_closed',
   skipped = 'skipped',
   reviewInProgress = 'review_in_progress',
-  reviewLimited = 'review_limited',
   awaitingReview = 'awaiting_review',
   staleComment = 'stale_comment',
   permanentlyRefused = 'permanently_refused',

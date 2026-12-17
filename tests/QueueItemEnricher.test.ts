@@ -1,6 +1,7 @@
+import { CodeRabbitCommentType } from '../src/domain.js';
 import { QueueItemEnricher } from '../src/services.js';
 
-import { createMockPullRequestRepo, generateQueueItemHydrationData, generateReviewRef } from './helpers/index.js';
+import { createMockCoderabbitCommentRepo, createMockPullRequestRepo, generateQueueItemHydrationData, generateReviewRef } from './helpers/index.js';
 
 import { getUniqueDate, getUniqueInt } from '@couimet/dynamic-testing';
 import type { Logger } from '@couimet/logger-contract';
@@ -27,17 +28,20 @@ const ENRICHED_DEFAULTS = {
   coderabbitReview: undefined,
   retriggerCount: 0,
   reviewCount: 0,
+  sourceCommentType: undefined,
 };
 
 describe('QueueItemEnricher', () => {
   let pullRequests: ReturnType<typeof createMockPullRequestRepo>;
+  let coderabbitComments: ReturnType<typeof createMockCoderabbitCommentRepo>;
   let logger: Logger;
   let enricher: QueueItemEnricher;
 
   beforeEach(() => {
     pullRequests = createMockPullRequestRepo();
+    coderabbitComments = createMockCoderabbitCommentRepo();
     logger = createMockLogger();
-    enricher = new QueueItemEnricher(pullRequests, logger);
+    enricher = new QueueItemEnricher(pullRequests, coderabbitComments, logger);
   });
 
   it('returns empty array unchanged', async () => {
@@ -45,6 +49,7 @@ describe('QueueItemEnricher', () => {
 
     expect(result).toStrictEqual([]);
     expect(pullRequests.getColumnMaps).not.toHaveBeenCalled();
+    expect(coderabbitComments.findTypesByCommentIds).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.debug).not.toHaveBeenCalled();
   });
@@ -57,6 +62,7 @@ describe('QueueItemEnricher', () => {
 
     expect(result).toStrictEqual([{ ...item, ...ENRICHED_DEFAULTS, prState: 'merged' }]);
     expect(pullRequests.getColumnMaps).toHaveBeenCalledWith([item.pull_request_id], BASE_COLUMNS);
+    expect(coderabbitComments.findTypesByCommentIds).toHaveBeenCalledWith([item.source_comment_id]);
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.debug).not.toHaveBeenCalled();
   });
@@ -143,6 +149,24 @@ describe('QueueItemEnricher', () => {
     expect(logger.debug).not.toHaveBeenCalled();
   });
 
+  it('looks up source comment types once per page for unique ids including negative synthetic ids', async () => {
+    const sharedCommentId = getUniqueInt();
+    const syntheticCommentId = -getUniqueInt();
+    const item1 = generateQueueItemHydrationData({ source_comment_id: sharedCommentId });
+    const item2 = generateQueueItemHydrationData({ source_comment_id: sharedCommentId });
+    const item3 = generateQueueItemHydrationData({ source_comment_id: syntheticCommentId });
+    coderabbitComments.findTypesByCommentIds.mockResolvedValue(new Map([[sharedCommentId, CodeRabbitCommentType.review_limited]]));
+    pullRequests.getColumnMaps.mockResolvedValue({ ...BASE_MAPS });
+
+    const result = await enricher.enrich([item1, item2, item3]);
+
+    expect(coderabbitComments.findTypesByCommentIds).toHaveBeenCalledTimes(1);
+    expect(coderabbitComments.findTypesByCommentIds).toHaveBeenCalledWith([sharedCommentId, syntheticCommentId]);
+    expect(result[0].sourceCommentType).toBe('review_limited');
+    expect(result[1].sourceCommentType).toBe('review_limited');
+    expect(result[2].sourceCommentType).toBeUndefined();
+  });
+
   it('calls getColumnMaps with unique ids', async () => {
     const item = generateQueueItemHydrationData();
     pullRequests.getColumnMaps.mockResolvedValue({ ...BASE_MAPS });
@@ -170,15 +194,17 @@ describe('QueueItemEnricher', () => {
     );
   });
 
-  it('skips enrichment entirely when all pull_request_id values are null', async () => {
+  it('skips PR enrichment when all pull_request_id values are null but keeps source comment types', async () => {
     const item1 = generateQueueItemHydrationData({ pull_request_id: null as unknown as number });
     const item2 = generateQueueItemHydrationData({ pull_request_id: null as unknown as number });
+    coderabbitComments.findTypesByCommentIds.mockResolvedValue(new Map([[item1.source_comment_id, CodeRabbitCommentType.review_skipped]]));
 
     const result = await enricher.enrich([item1, item2]);
 
     expect(pullRequests.getColumnMaps).not.toHaveBeenCalled();
+    expect(coderabbitComments.findTypesByCommentIds).toHaveBeenCalledWith([item1.source_comment_id, item2.source_comment_id]);
     expect(result).toStrictEqual([
-      { ...item1, ...ENRICHED_DEFAULTS },
+      { ...item1, ...ENRICHED_DEFAULTS, sourceCommentType: 'review_skipped' },
       { ...item2, ...ENRICHED_DEFAULTS },
     ]);
     expect(logger.warn).toHaveBeenCalledWith(

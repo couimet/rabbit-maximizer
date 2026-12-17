@@ -39,7 +39,16 @@ describe('QueueOrderCard', () => {
   it('links a resolved status pill to its source comment', async () => {
     const sourceUrl = 'https://github.com/owner/repo/pull/1#issuecomment-1';
     globalThis.fetch = jest.fn(() =>
-      jsonResponse({ data: [generateQueueItemResponseData({ status: 'resolved', resolution: 'skipped', source_comment_url: sourceUrl })] }),
+      jsonResponse({
+        data: [
+          generateQueueItemResponseData({
+            status: 'resolved',
+            resolution: 'skipped',
+            source_comment_url: sourceUrl,
+            activity_status: { state: 'skipped', link_url: sourceUrl, source_badge: null },
+          }),
+        ],
+      }),
     ) as unknown as typeof fetch;
 
     renderCard();

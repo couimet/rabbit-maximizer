@@ -15,6 +15,7 @@ const EMPTY_TOTAL = 0;
 const FIRST_PAGE = 1;
 const PAGE_SIZE = 50;
 const RUN_ID = getUuid();
+const SOURCE_COMMENT_URL = 'https://github.com/owner/repo/pull/1#issuecomment-1';
 const ACTIVITY_LIST_RESPONSE = { data: [], total: EMPTY_TOTAL, page: FIRST_PAGE, pageSize: PAGE_SIZE };
 
 const mockActivityListEndpoint = (data: Record<string, unknown> = ACTIVITY_LIST_RESPONSE) => {
@@ -162,8 +163,12 @@ describe('ActivityList', () => {
       expect(screen.queryByText(/^run=/)).not.toBeInTheDocument();
     });
 
-    it('shows CodeRabbit: completed analysis pill when status is resolved with review_completed resolution', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'review_completed' });
+    it('shows CodeRabbit: completed analysis pill when the server status is review_completed', async () => {
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'review_completed',
+        activity_status: { state: 'review_completed', link_url: null, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -171,15 +176,18 @@ describe('ActivityList', () => {
     });
 
     it('shows CodeRabbit: completed analysis pill when status is resolved and resolution is absent', async () => {
-      const item = makeItem({ status: 'resolved' });
+      const item = makeItem({
+        status: 'resolved',
+        activity_status: { state: 'review_completed', link_url: null, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
       await waitFor(() => expect(screen.getByText('CodeRabbit: completed analysis')).toBeInTheDocument());
     });
 
-    it('shows Unknown pill for unhandled resolution values (safeDeriveActivityStatus fallback)', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'custom_reason' });
+    it('shows Unknown pill for the server unknown status', async () => {
+      const item = makeItem({ status: 'resolved', resolution: 'custom_reason', activity_status: { state: 'unknown', link_url: null, source_badge: null } });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -187,7 +195,12 @@ describe('ActivityList', () => {
     });
 
     it('shows PR merged pill when a resolved item has pr_state merged with stale_comment resolution', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'stale_comment', pr_state: 'merged' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'stale_comment',
+        pr_state: 'merged',
+        activity_status: { state: 'pr_merged', link_url: null, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -195,19 +208,123 @@ describe('ActivityList', () => {
     });
 
     it('shows Stale comment pill when a resolved item has stale_comment resolution and the PR is not merged', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'stale_comment', pr_state: 'open' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'stale_comment',
+        pr_state: 'open',
+        activity_status: { state: 'stale_comment', link_url: null, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
       await waitFor(() => expect(screen.getByText('Stale comment')).toBeInTheDocument());
     });
 
-    it('shows CodeRabbit review-limited pill when status is retriggered with no acknowledge', async () => {
-      const item = makeItem();
+    it('shows Queued pill for a pending item and keeps the source comment link', async () => {
+      const item = makeItem({
+        status: 'pending',
+        activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'rate_limit' } },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
       renderActivityList();
 
-      await waitFor(() => expect(screen.getByText('CodeRabbit review-limited')).toBeInTheDocument());
+      const link = await screen.findByRole('link', { name: 'Queued' });
+      expect(link).toHaveAttribute('href', SOURCE_COMMENT_URL);
+      expect(screen.queryByText('CodeRabbit review-limited')).not.toBeInTheDocument();
+    });
+
+    it('shows Awaiting CodeRabbit review pill without an acknowledgement', async () => {
+      const item = makeItem({
+        status: 'retriggered',
+        activity_status: { state: 'awaiting_review', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'rate_limit' } },
+      });
+      mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText('Awaiting CodeRabbit review')).toBeInTheDocument());
+    });
+
+    it('shows CodeRabbit: review in progress pill after an acknowledgement', async () => {
+      const item = makeItem({
+        status: 'retriggered',
+        activity_status: { state: 'review_in_progress', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'skip' } },
+      });
+      mockActivityListEndpoint({ data: [item], total: 1, page: 1, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText('CodeRabbit: review in progress')).toBeInTheDocument());
+    });
+
+    it('shows the source badge text for every source kind', async () => {
+      const items = [
+        makeItem({
+          pr_number: 111,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'rate_limit' } },
+        }),
+        makeItem({
+          pr_number: 112,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'skip' } },
+        }),
+        makeItem({
+          pr_number: 113,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'refused' } },
+        }),
+        makeItem({
+          pr_number: 114,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'head_drift' } },
+        }),
+        makeItem({
+          pr_number: 115,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'comment_gone' } },
+        }),
+        makeItem({
+          pr_number: 116,
+          status: 'pending',
+          activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'unknown' } },
+        }),
+      ];
+      mockActivityListEndpoint({ data: items, total: items.length, page: FIRST_PAGE, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getAllByText('rate limit')).toHaveLength(1));
+      expect(screen.getByText('skip')).toBeInTheDocument();
+      expect(screen.getByText('refused')).toBeInTheDocument();
+      expect(screen.getByText('head drift')).toBeInTheDocument();
+      expect(screen.getByText('comment gone')).toBeInTheDocument();
+      expect(screen.getByText('unknown')).toBeInTheDocument();
+    });
+
+    it('appends the remaining cooldown to a pending source badge', async () => {
+      jest.useFakeTimers();
+      const fixedNow = new Date('2026-07-01T12:00:00.000Z');
+      jest.setSystemTime(fixedNow);
+      const cooldownUntil = new Date(fixedNow.getTime() + 41 * 60_000 + 30_000).toISOString();
+      const item = makeItem({
+        status: 'pending',
+        activity_status: { state: 'pending', link_url: SOURCE_COMMENT_URL, source_badge: { kind: 'rate_limit', cooldown_until: cooldownUntil } },
+      });
+      mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText('rate limit · 41m')).toBeInTheDocument());
+    });
+
+    it('shows no source badge on a resolved row', async () => {
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'skipped',
+        activity_status: { state: 'skipped', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
+      mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
+      renderActivityList();
+
+      await waitFor(() => expect(screen.getByText('Skipped')).toBeInTheDocument());
+      expect(document.querySelector('.source-badge')).toBeNull();
     });
   });
 
@@ -426,7 +543,11 @@ describe('ActivityList', () => {
 
   describe('requeue', () => {
     it('shows the re-queue control on an item resolved as a permanent refusal', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'permanently_refused' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'permanently_refused',
+        activity_status: { state: 'permanently_refused', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -436,7 +557,11 @@ describe('ActivityList', () => {
     });
 
     it('shows the re-queue control on an item resolved as excluded', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'excluded' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'excluded',
+        activity_status: { state: 'excluded', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -446,7 +571,11 @@ describe('ActivityList', () => {
     });
 
     it('omits the re-queue control when the item resolved any other way', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'review_completed' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'review_completed',
+        activity_status: { state: 'review_completed', link_url: null, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -455,7 +584,11 @@ describe('ActivityList', () => {
     });
 
     it('asks for confirmation and sends nothing when the operator cancels', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'permanently_refused' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'permanently_refused',
+        activity_status: { state: 'permanently_refused', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
       mockActivityListEndpoint({ data: [item], total: 1, page: FIRST_PAGE, pageSize: PAGE_SIZE });
       renderActivityList();
 
@@ -475,7 +608,11 @@ describe('ActivityList', () => {
     });
 
     it('posts the re-queue and returns the row to pending', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'permanently_refused' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'permanently_refused',
+        activity_status: { state: 'permanently_refused', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
       const otherItem = makeItem({ status: 'retriggered' });
       mockRequeueEndpoint([item, otherItem], () =>
         Promise.resolve({ ok: true, status: StatusCodes.OK, json: () => Promise.resolve({ ok: true }) } as Response),
@@ -493,7 +630,11 @@ describe('ActivityList', () => {
     });
 
     it('reports the failure and refetches the row when the re-queue call fails', async () => {
-      const item = makeItem({ status: 'resolved', resolution: 'permanently_refused' });
+      const item = makeItem({
+        status: 'resolved',
+        resolution: 'permanently_refused',
+        activity_status: { state: 'permanently_refused', link_url: SOURCE_COMMENT_URL, source_badge: null },
+      });
       mockRequeueEndpoint([item], () => Promise.reject(new Error('API error')));
       renderActivityList();
 

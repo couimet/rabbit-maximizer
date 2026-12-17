@@ -286,6 +286,38 @@ export interface components {
     };
     /** @enum {string} */
     QueueStatus: 'pending' | 'retriggered' | 'resolved';
+    /** @enum {string} */
+    ActivityState:
+      | 'review_completed'
+      | 'manual_review'
+      | 'failed'
+      | 'pr_merged'
+      | 'pr_closed'
+      | 'skipped'
+      | 'review_in_progress'
+      | 'awaiting_review'
+      | 'stale_comment'
+      | 'permanently_refused'
+      | 'excluded'
+      | 'pending'
+      | 'unknown';
+    /** @enum {string} */
+    SourceBadgeKind: 'rate_limit' | 'skip' | 'refused' | 'head_drift' | 'comment_gone' | 'unknown';
+    SourceBadge: {
+      kind: components['schemas']['SourceBadgeKind'];
+      /**
+       * Format: date-time
+       * @description Set only when the row is pending and the cooldown is still active at response time
+       */
+      cooldown_until?: string | null;
+    };
+    ActivityStatus: {
+      state: components['schemas']['ActivityState'];
+      /** @enum {string|null} */
+      sub_state?: 'review_approved' | 'review_changes_suggested' | null;
+      link_url: string | null;
+      source_badge: components['schemas']['SourceBadge'] | null;
+    };
     QueueItem: {
       id: number;
       uuid: string;
@@ -302,6 +334,12 @@ export interface components {
       status: components['schemas']['QueueStatus'];
       attempts: number;
       source_comment_url?: string;
+      /**
+       * @description Stored CodeRabbit comment type of the source comment row, or null when the row is missing or deleted
+       * @enum {string|null}
+       */
+      source_comment_type?: 'review_limited' | 'review_refused' | 'review_skipped' | 'review_approved' | 'review_changes_suggested' | 'unknown' | null;
+      activity_status: components['schemas']['ActivityStatus'];
       /** @enum {string} */
       trigger_source: 'dashboard_retrigger_now' | 'scheduler';
       retrigger_comment_url?: string | null;
@@ -365,6 +403,12 @@ export interface components {
       /** @description Run id of the latest retrigger, printed as `run=<uuid>` in the posted comment footer */
       run_id?: string | null;
       source_comment_url: string;
+      /**
+       * @description Stored CodeRabbit comment type of the source comment row, or null when the row is missing or deleted
+       * @enum {string|null}
+       */
+      source_comment_type?: 'review_limited' | 'review_refused' | 'review_skipped' | 'review_approved' | 'review_changes_suggested' | 'unknown' | null;
+      activity_status: components['schemas']['ActivityStatus'];
       last_review_url?: string | null;
       /** @enum {string|null} */
       last_review_state?: 'review_approved' | 'review_changes_suggested' | null;

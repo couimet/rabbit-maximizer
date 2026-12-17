@@ -10,5 +10,6 @@ export const createMockCoderabbitCommentRepo = (overrides?: Partial<jest.Mocked<
     findByCommentId: jest.fn<any>(),
     findByType: jest.fn<any>(),
     findCompletedReview: jest.fn<any>(),
+    findTypesByCommentIds: jest.fn<any>().mockResolvedValue(new Map()),
     ...overrides,
   }) as unknown as jest.Mocked<CoderabbitCommentRepository>;

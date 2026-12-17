@@ -1,4 +1,4 @@
-import type { PrState } from '../domain.js';
+import type { CodeRabbitCommentType, PrState } from '../domain.js';
 
 import type { CoderabbitReviewVerdict } from './CoderabbitReviewVerdict.js';
 import type { QueueItem } from './QueueItem.js';
@@ -10,4 +10,5 @@ export interface EnrichedQueueItem extends QueueItem {
   readonly coderabbitReview?: CoderabbitReviewVerdict;
   readonly retriggerCount: number;
   readonly reviewCount: number;
+  readonly sourceCommentType: CodeRabbitCommentType | undefined;
 }

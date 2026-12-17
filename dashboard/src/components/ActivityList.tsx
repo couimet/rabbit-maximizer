@@ -1,11 +1,10 @@
 import type { ActivityListItemResponse } from '../../../src/types/index.js';
 import { type Duration, formatRelativeTime, resolveDurationSince } from '../../../src/utils/index.js';
-import { safeDeriveActivityStatus } from '../activityState.js';
 import { fetchActivityList, markResolved, requeue } from '../api.js';
 import { useDashboardConfig, useErrorContext } from '../context/index.js';
 import { prUrl, repoUrl } from '../githubUrl.js';
 
-import { ConfirmDialog, DurationSelect, formatElapsed, STATE_CLASS, STATE_LABEL, UnverifiedNote } from './index.js';
+import { ConfirmDialog, DurationSelect, formatElapsed, StatusCell, UnverifiedNote } from './index.js';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -99,7 +98,9 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
   };
 
   const handleRequeue = (uuid: string) => {
-    setItems((prev) => prev.map((i) => (i.uuid === uuid ? { ...i, status: 'pending', resolution: null } : i)));
+    setItems((prev) =>
+      prev.map((i) => (i.uuid === uuid ? { ...i, status: 'pending', resolution: null, activity_status: { ...i.activity_status, state: 'pending' } } : i)),
+    );
     requeue(uuid).catch((err: Error) => {
       reportError('activity-list-requeue', 'Activity list', err.message);
       fetchData(1, false);
@@ -107,20 +108,6 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
   };
 
   const hasMore = total !== null && items.length < total;
-
-  const renderStatusPill = (item: ActivityListItemResponse) => {
-    const { state, linkUrl } = safeDeriveActivityStatus(item);
-    const label = STATE_LABEL[state];
-    const className = `status-pill ${STATE_CLASS[state]}`;
-    if (linkUrl) {
-      return (
-        <a href={linkUrl} className={className} target="_blank" rel="noopener noreferrer">
-          {label}
-        </a>
-      );
-    }
-    return <span className={className}>{label}</span>;
-  };
 
   return (
     <div className="section-card">
@@ -165,7 +152,9 @@ const ActivityList = ({ schedulerStale, lastSchedulerTickAt }: { schedulerStale:
                     {item.run_id && <span className="run-token">{`run=${item.run_id}`}</span>}
                   </td>
                   <td>{formatActivityTime(item)}</td>
-                  <td>{renderStatusPill(item)}</td>
+                  <td>
+                    <StatusCell status={item.activity_status} />
+                  </td>
                   <td>
                     {item.status !== 'resolved' && (
                       <button

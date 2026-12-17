@@ -18,6 +18,8 @@ export const generateQueueItemResponseData = (overrides?: Partial<QueueItemRespo
     status: base.status as QueueItemResponse['status'],
     attempts: base.attempts,
     source_comment_url: base.source_comment_url,
+    source_comment_type: null,
+    activity_status: { state: 'pending', link_url: base.source_comment_url, source_badge: null },
     trigger_source: base.trigger_source as QueueItemResponse['trigger_source'],
     retrigger_comment_url: base.retrigger_comment_url ?? null,
     retriggered_at: base.retriggered_at?.toISOString() ?? null,
