@@ -10,6 +10,7 @@ import {
 import { softDeleteExtension } from './external-deps/couimet/prisma-extension-soft-delete/src/index.js';
 import { CoderabbitCommentClassifier, CoderabbitGitHubClient, CoderabbitMarkers, GitHubRateLimitGate, PRStateFetcher } from './github/index.js';
 import {
+  ActivityStatusMapper,
   EventCountsMapper,
   EventEntryMapper,
   QueueItemMapper,
@@ -134,6 +135,7 @@ container.bind<RunIdGenerator>(TYPES.RunIdGenerator).to(RunIdGenerator).inSingle
 container.bind<ReviewTrigger>(TYPES.ReviewTrigger).to(ReviewTrigger).inSingletonScope();
 container.bind<Scheduler>(TYPES.Scheduler).to(Scheduler).inSingletonScope();
 
+container.bind<ActivityStatusMapper>(TYPES.ActivityStatusMapper).to(ActivityStatusMapper).inSingletonScope();
 container.bind<EventCountsMapper>(TYPES.EventCountsMapper).to(EventCountsMapper).inSingletonScope();
 container.bind<EventEntryMapper>(TYPES.EventEntryMapper).to(EventEntryMapper).inSingletonScope();
 container.bind<QueueItemEnricher>(TYPES.QueueItemEnricher).to(QueueItemEnricher).inSingletonScope();

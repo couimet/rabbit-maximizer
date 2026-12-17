@@ -457,6 +457,61 @@ components:
       type: string
       enum: [pending, retriggered, resolved]
 
+    ActivityState:
+      type: string
+      enum:
+        [
+          review_completed,
+          manual_review,
+          failed,
+          pr_merged,
+          pr_closed,
+          skipped,
+          review_in_progress,
+          awaiting_review,
+          stale_comment,
+          permanently_refused,
+          excluded,
+          pending,
+          unknown,
+        ]
+
+    SourceBadgeKind:
+      type: string
+      enum: [rate_limit, skip, refused, head_drift, comment_gone, unknown]
+
+    SourceBadge:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: '#/components/schemas/SourceBadgeKind'
+        cooldown_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set only when the row is pending and the cooldown is still active at response time
+      additionalProperties: false
+
+    ActivityStatus:
+      type: object
+      required: [state, link_url, source_badge]
+      properties:
+        state:
+          $ref: '#/components/schemas/ActivityState'
+        sub_state:
+          type: string
+          nullable: true
+          enum: [review_approved, review_changes_suggested]
+        link_url:
+          type: string
+          nullable: true
+        source_badge:
+          oneOf:
+            - $ref: '#/components/schemas/SourceBadge'
+            - type: 'null'
+      additionalProperties: false
+
     QueueItem:
       type: object
       required:
@@ -471,6 +526,7 @@ components:
         - trigger_source
         - created_at
         - updated_at
+        - activity_status
       properties:
         id:
           type: integer
@@ -496,6 +552,13 @@ components:
           type: integer
         source_comment_url:
           type: string
+        source_comment_type:
+          type: string
+          nullable: true
+          enum: [review_limited, review_refused, review_skipped, review_approved, review_changes_suggested, unknown]
+          description: Stored CodeRabbit comment type of the source comment row, or null when the row is missing or deleted
+        activity_status:
+          $ref: '#/components/schemas/ActivityStatus'
         trigger_source:
           type: string
           enum: [dashboard_retrigger_now, scheduler]
@@ -560,6 +623,7 @@ components:
         - review_count
         - retrigger_count
         - last_activity_at
+        - activity_status
       properties:
         uuid:
           type: string
@@ -607,6 +671,13 @@ components:
           description: Run id of the latest retrigger, printed as `run=<uuid>` in the posted comment footer
         source_comment_url:
           type: string
+        source_comment_type:
+          type: string
+          nullable: true
+          enum: [review_limited, review_refused, review_skipped, review_approved, review_changes_suggested, unknown]
+          description: Stored CodeRabbit comment type of the source comment row, or null when the row is missing or deleted
+        activity_status:
+          $ref: '#/components/schemas/ActivityStatus'
         last_review_url:
           type: string
           nullable: true

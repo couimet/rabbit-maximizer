@@ -402,6 +402,18 @@ a:hover {
   color: #e65100;
 }
 
+.source-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #e3d6c3;
+  border-radius: 999px;
+  background: #f4f0e7;
+  color: #8b7d6b;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
 .status-pill.reviewed {
   background: #e8f5e9;
   color: #2e7d32;

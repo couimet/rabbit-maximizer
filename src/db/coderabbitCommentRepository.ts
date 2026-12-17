@@ -175,4 +175,18 @@ export class CoderabbitCommentRepository extends BasePrismaRepository {
       return row ?? undefined;
     });
   }
+
+  // eslint-disable-next-line require-await
+  async findTypesByCommentIds(commentIds: number[], tx?: Prisma.TransactionClient): Promise<Map<number, CodeRabbitCommentType>> {
+    if (commentIds.length === 0) {
+      return new Map();
+    }
+    return this.enforceTx(tx, async (db) => {
+      const rows = await db.coderabbitComment.findMany({
+        where: { comment_id: { in: commentIds } },
+        select: { comment_id: true, comment_type: true },
+      });
+      return new Map(rows.map((row) => [row.comment_id, row.comment_type as CodeRabbitCommentType]));
+    });
+  }
 }

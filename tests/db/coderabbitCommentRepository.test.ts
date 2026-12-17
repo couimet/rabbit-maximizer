@@ -530,4 +530,50 @@ describe('CoderabbitCommentRepository', () => {
       expect(result).toBeUndefined();
     });
   });
+
+  describe('findTypesByCommentIds', () => {
+    it('returns a map of comment id to comment type in one query', async () => {
+      const first = { comment_id: getUniqueInt(), comment_type: CodeRabbitCommentType.review_limited };
+      const second = { comment_id: getUniqueInt(), comment_type: CodeRabbitCommentType.review_skipped };
+      const { prisma, coderabbitComment } = createMockPrismaClient({
+        coderabbitComment: { findMany: jest.fn<any>().mockResolvedValue([first, second]) },
+      });
+      const sut = new CoderabbitCommentRepository(prisma, logger);
+
+      const result = await sut.findTypesByCommentIds([first.comment_id, second.comment_id]);
+
+      expect(coderabbitComment.findMany).toHaveBeenCalledWith({
+        where: { comment_id: { in: [first.comment_id, second.comment_id] } },
+        select: { comment_id: true, comment_type: true },
+      });
+      expect(result).toStrictEqual(
+        new Map([
+          [first.comment_id, 'review_limited'],
+          [second.comment_id, 'review_skipped'],
+        ]),
+      );
+    });
+
+    it('returns an empty map without a query when the id list is empty', async () => {
+      const { prisma, coderabbitComment } = createMockPrismaClient();
+
+      const sut = new CoderabbitCommentRepository(prisma, logger);
+
+      const result = await sut.findTypesByCommentIds([]);
+
+      expect(coderabbitComment.findMany).not.toHaveBeenCalled();
+      expect(result.size).toBe(0);
+    });
+
+    it('returns an empty map when no active comment row matches', async () => {
+      const { prisma } = createMockPrismaClient({
+        coderabbitComment: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      });
+      const sut = new CoderabbitCommentRepository(prisma, logger);
+
+      const result = await sut.findTypesByCommentIds([getUniqueInt()]);
+
+      expect(result.size).toBe(0);
+    });
+  });
 });

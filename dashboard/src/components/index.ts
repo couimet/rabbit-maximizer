@@ -1,5 +1,5 @@
 export { default as ActivityList } from './ActivityList.js';
-export { STATE_CLASS, STATE_LABEL } from './activityStateMeta.js';
+export { SOURCE_BADGE_LABEL, STATE_CLASS, STATE_LABEL } from './activityStateMeta.js';
 export { default as ConfirmDialog } from './ConfirmDialog.js';
 export { default as DurationSelect } from './DurationSelect.js';
 export { default as EventCountsCard } from './EventCountsCard.js';
@@ -11,6 +11,7 @@ export { default as QueueOrder } from './QueueOrder.js';
 export { default as QueueOrderCard } from './QueueOrderCard.js';
 export { default as ReviewCountdown } from './ReviewCountdown.js';
 export { default as StartupBanner } from './StartupBanner.js';
+export { StatusCell } from './StatusCell.js';
 export { type ReadingLinkToken, type ReadingTextToken, type ReadingToken, summarizeEvent } from './summarizeEvent.js';
 export { default as SummaryStats } from './SummaryStats.js';
 export { default as TrackedPrs } from './TrackedPrs.js';

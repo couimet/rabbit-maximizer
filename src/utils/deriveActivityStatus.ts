@@ -1,108 +1,106 @@
-import { ActivityState, CodeRabbitCommentType, type PrStateValue } from '../domain.js';
+import { ActivityState, CodeRabbitCommentType, PrState, QueueStatus, Resolution, SourceBadgeKind } from '../domain.js';
 import { RabbitMaximizerError } from '../errors/index.js';
-import type { ActivityStatus } from '../types/index.js';
+import type { ActivitySourceBadge, ActivityStatus, EnrichedQueueItem } from '../types/index.js';
 
 import { isReviewVerdictState } from './isReviewVerdictState.js';
 
-interface DeriveStatusInput {
-  readonly status: string;
-  readonly resolution?: string | null | undefined;
-  readonly last_coderabbit_acknowledged_at?: string | null | undefined;
-  readonly retrigger_comment_url?: string | null | undefined;
-  readonly source_comment_url?: string;
-  readonly coderabbit_review_state?: string | null;
-  readonly coderabbit_review_url?: string | null;
-  readonly last_review_state?: string | null;
-  readonly last_review_url?: string | null;
-  readonly pr_state?: PrStateValue | null;
-}
-
-export const deriveActivityStatus = (item: DeriveStatusInput): ActivityStatus => {
+export const deriveActivityStatus = (item: EnrichedQueueItem, now: Date): ActivityStatus => {
   switch (item.status) {
-    case 'resolved':
+    case QueueStatus.resolved:
       return resolvedStatus(item);
-    case 'retriggered':
+    case QueueStatus.retriggered:
       return retriggeredStatus(item);
-    case 'pending':
-      return pendingStatus(item);
+    case QueueStatus.pending:
+      return pendingStatus(item, now);
     default:
       throw RabbitMaximizerError.forUnexpectedSwitchDefault('queue item status', item.status, 'deriveActivityStatus');
   }
 };
 
-const resolvedStatus = (item: DeriveStatusInput): ActivityStatus => {
+const resolvedStatus = (item: EnrichedQueueItem): ActivityStatus => {
   // Merged PR is the terminal outcome even when the item resolved earlier (e.g. stale_comment)
-  if (item.pr_state === 'merged') {
-    return { state: ActivityState.prMerged, linkUrl: undefined };
+  if (item.prState === PrState.merged) {
+    return { state: ActivityState.prMerged, link_url: null, source_badge: null };
   }
   // Legacy items may have a null resolution; guard before the switch.
   if (item.resolution == null) {
-    return { state: ActivityState.reviewCompleted, linkUrl: undefined };
+    return { state: ActivityState.reviewCompleted, link_url: null, source_badge: null };
   }
   switch (item.resolution) {
-    case 'review_completed':
+    case Resolution.ReviewCompleted:
       return reviewedStatus(item);
-    case 'failed':
-      return { state: ActivityState.failed, linkUrl: undefined };
-    case 'pr_merged':
-      return { state: ActivityState.prMerged, linkUrl: undefined };
-    case 'pr_closed_without_merge':
-      return { state: ActivityState.prClosed, linkUrl: undefined };
-    case 'skipped':
-      return { state: ActivityState.skipped, linkUrl: item.source_comment_url };
-    case 'stale_comment':
-      return { state: ActivityState.staleComment, linkUrl: item.source_comment_url };
-    case 'permanently_refused':
-      return { state: ActivityState.permanentlyRefused, linkUrl: item.source_comment_url };
-    case 'excluded':
-      return { state: ActivityState.excluded, linkUrl: item.source_comment_url };
-    case 'manual_review':
-      return { state: ActivityState.manualReview, linkUrl: undefined };
+    case Resolution.Failed:
+      return { state: ActivityState.failed, link_url: null, source_badge: null };
+    case Resolution.PrMerged:
+      return { state: ActivityState.prMerged, link_url: null, source_badge: null };
+    case Resolution.PrClosedWithoutMerge:
+      return { state: ActivityState.prClosed, link_url: null, source_badge: null };
+    case Resolution.Skipped:
+      return { state: ActivityState.skipped, link_url: item.source_comment_url, source_badge: null };
+    case Resolution.StaleComment:
+      return { state: ActivityState.staleComment, link_url: item.source_comment_url, source_badge: null };
+    case Resolution.PermanentlyRefused:
+      return { state: ActivityState.permanentlyRefused, link_url: item.source_comment_url, source_badge: null };
+    case Resolution.Excluded:
+      return { state: ActivityState.excluded, link_url: item.source_comment_url, source_badge: null };
+    case Resolution.ManualReview:
+      return { state: ActivityState.manualReview, link_url: null, source_badge: null };
     default:
       throw RabbitMaximizerError.forUnexpectedSwitchDefault('resolution', item.resolution, 'resolvedStatus');
   }
 };
 
-const reviewedStatus = (item: DeriveStatusInput): ActivityStatus => {
-  let subState: ActivityStatus['subState'] = undefined;
-  const reviewState: CodeRabbitCommentType | null | undefined =
-    (item.coderabbit_review_state as CodeRabbitCommentType | null | undefined) ?? (item.last_review_state as CodeRabbitCommentType | null | undefined);
-  if (isReviewVerdictState(reviewState)) {
-    subState = reviewState;
-  }
-  const reviewUrl = item.coderabbit_review_url ?? item.last_review_url ?? undefined;
+const reviewedStatus = (item: EnrichedQueueItem): ActivityStatus => {
+  const reviewState = item.coderabbitReview?.state;
+  const subState = isReviewVerdictState(reviewState) ? reviewState : undefined;
+  const linkUrl = item.coderabbitReview?.htmlUrl ?? null;
   return {
     state: ActivityState.reviewCompleted,
-    linkUrl: reviewUrl,
-    ...(subState ? { subState } : {}),
+    link_url: linkUrl,
+    ...(subState !== undefined ? { sub_state: subState } : {}),
+    source_badge: null,
   };
 };
 
-const retriggeredStatus = (item: DeriveStatusInput): ActivityStatus => {
-  if (item.source_comment_url) {
-    return {
-      state: ActivityState.reviewLimited,
-      linkUrl: item.source_comment_url,
-    };
-  }
-  if (item.last_coderabbit_acknowledged_at) {
-    return {
-      state: ActivityState.reviewInProgress,
-      linkUrl: item.retrigger_comment_url ?? undefined,
-    };
-  }
+const retriggeredStatus = (item: EnrichedQueueItem): ActivityStatus => {
+  const state = item.lastCoderabbitAcknowledgedAt ? ActivityState.reviewInProgress : ActivityState.awaitingReview;
   return {
-    state: ActivityState.awaitingReview,
-    linkUrl: item.retrigger_comment_url ?? undefined,
+    state,
+    link_url: item.source_comment_url ?? item.retrigger_comment_url ?? null,
+    source_badge: buildActiveSourceBadge(item),
   };
 };
 
-const pendingStatus = (item: DeriveStatusInput): ActivityStatus => {
-  if (item.source_comment_url) {
-    return {
-      state: ActivityState.reviewLimited,
-      linkUrl: item.source_comment_url,
-    };
+const pendingStatus = (item: EnrichedQueueItem, now: Date): ActivityStatus => {
+  const badge = buildActiveSourceBadge(item);
+  const cooldown = item.cooldown_until;
+  const sourceBadge = cooldown !== undefined && cooldown.getTime() > now.getTime() ? { ...badge, cooldown_until: cooldown.toISOString() } : badge;
+  return { state: ActivityState.pending, link_url: item.source_comment_url ?? null, source_badge: sourceBadge };
+};
+
+const buildActiveSourceBadge = (item: EnrichedQueueItem): ActivitySourceBadge => ({ kind: deriveSourceBadgeKind(item) });
+
+const deriveSourceBadgeKind = (item: EnrichedQueueItem): SourceBadgeKind => {
+  const synthetic = item.source_comment_id < 0;
+  const commentType = item.sourceCommentType;
+  if (commentType === undefined) {
+    return synthetic ? SourceBadgeKind.headDrift : SourceBadgeKind.commentGone;
   }
-  return { state: ActivityState.pending, linkUrl: undefined };
+  if (synthetic) {
+    return SourceBadgeKind.commentGone;
+  }
+  switch (commentType) {
+    case CodeRabbitCommentType.review_limited:
+      return SourceBadgeKind.rateLimit;
+    case CodeRabbitCommentType.review_skipped:
+      return SourceBadgeKind.skip;
+    case CodeRabbitCommentType.review_refused:
+      return SourceBadgeKind.refused;
+    case CodeRabbitCommentType.review_approved:
+    case CodeRabbitCommentType.review_changes_suggested:
+    case CodeRabbitCommentType.unknown:
+      return SourceBadgeKind.unknown;
+    default:
+      throw RabbitMaximizerError.forUnexpectedSwitchDefault('source comment type', commentType, 'deriveSourceBadgeKind');
+  }
 };

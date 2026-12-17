@@ -1,14 +1,19 @@
 import { TYPES } from '../server-domain.js';
 import { QueueItemEnricher } from '../services.js';
-import type { ActivityListItemResponse, EnrichedQueueItem, QueueItem } from '../types/index.js';
+import type { ActivityListItemResponse, ActivityStatusResponse, EnrichedQueueItem, QueueItem } from '../types/index.js';
 import { nullableDateToISOString, nullableString } from '../utils/index.js';
+
+import type { ActivityStatusMapper } from './ActivityStatusMapper.js';
 
 import { inject, injectable } from 'inversify';
 
 @injectable()
 export class ReviewQueueToActivityListItemMapper {
   /* c8 ignore start — decorator emit branches */
-  constructor(@inject(TYPES.QueueItemEnricher) private readonly enricher: QueueItemEnricher) {}
+  constructor(
+    @inject(TYPES.QueueItemEnricher) private readonly enricher: QueueItemEnricher,
+    @inject(TYPES.ActivityStatusMapper) private readonly activityStatus: ActivityStatusMapper,
+  ) {}
   /* c8 ignore stop */
 
   async mapToList(items: QueueItem[]): Promise<ActivityListItemResponse[]> {
@@ -32,6 +37,8 @@ export class ReviewQueueToActivityListItemMapper {
       retrigger_comment_url: nullableString(item.retrigger_comment_url),
       run_id: nullableString(item.run_id),
       source_comment_url: item.source_comment_url,
+      source_comment_type: nullableString(item.sourceCommentType) as ActivityListItemResponse['source_comment_type'],
+      activity_status: this.activityStatus.map(item) as ActivityStatusResponse,
       last_review_url: nullableString(item.coderabbitReview?.htmlUrl),
       last_review_state: nullableString(item.coderabbitReview?.state) as ActivityListItemResponse['last_review_state'],
       review_count: item.reviewCount,

@@ -1,216 +1,192 @@
-import type { QueueItemResponse } from '../../src/types/index.js';
+import { CodeRabbitCommentType, PrState, QueueStatus, Resolution } from '../../src/domain.js';
+import type { EnrichedQueueItem } from '../../src/types/index.js';
 import { deriveActivityStatus } from '../../src/utils/index.js';
-import { generateQueueItemResponseData, generateReviewRef } from '../helpers/index.js';
+import { generateEnrichedQueueItemData, generateReviewRef } from '../helpers/index.js';
 
-import { getUniqueDate } from '@couimet/dynamic-testing';
+import { getUniqueDate, getUniqueInt } from '@couimet/dynamic-testing';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+const makeItem = (overrides: Partial<EnrichedQueueItem>): EnrichedQueueItem =>
+  generateEnrichedQueueItemData({
+    prState: PrState.open,
+    lastCoderabbitAcknowledgedAt: undefined,
+    sourceCommentType: undefined,
+    cooldown_until: undefined,
+    ...overrides,
+  });
+
 describe('deriveActivityStatus', () => {
+  let now: Date;
   let retriggerCommentUrl: string;
   let reviewUrl: string;
   let sourceCommentUrl: string;
-  let acknowledgedAtIso: string;
+  let acknowledgedAt: Date;
+  let future: Date;
+  let past: Date;
 
   beforeEach(() => {
+    now = getUniqueDate();
+    future = new Date(now.getTime() + ONE_HOUR_MS);
+    past = new Date(now.getTime() - ONE_HOUR_MS);
     retriggerCommentUrl = generateReviewRef().commentUrl;
     reviewUrl = generateReviewRef().commentUrl;
     sourceCommentUrl = generateReviewRef().commentUrl;
-    acknowledgedAtIso = getUniqueDate().toISOString();
+    acknowledgedAt = getUniqueDate();
   });
 
   describe('resolved status', () => {
     describe('review_completed resolution', () => {
-      let reviewedItem: QueueItemResponse;
+      it('returns completed analysis with approved sub_state when review state is approved', () => {
+        const item = makeItem({
+          status: QueueStatus.resolved,
+          resolution: Resolution.ReviewCompleted,
+          coderabbitReview: { htmlUrl: reviewUrl, state: CodeRabbitCommentType.review_approved },
+        });
 
-      beforeEach(() => {
-        reviewedItem = generateQueueItemResponseData({ status: 'resolved', resolution: 'review_completed' });
-      });
-
-      it('returns completed analysis with approved subState when review state is approved', () => {
-        const item = { ...reviewedItem, coderabbit_review_state: 'review_approved', coderabbit_review_url: reviewUrl } as QueueItemResponse;
-
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
         expect(result).toStrictEqual({
           state: 'review_completed',
-          linkUrl: reviewUrl,
-          subState: 'review_approved',
+          link_url: reviewUrl,
+          sub_state: 'review_approved',
+          source_badge: null,
         });
       });
 
-      it('returns completed analysis with changes_suggested subState when review state is review_changes_suggested', () => {
-        const item = { ...reviewedItem, coderabbit_review_state: 'review_changes_suggested', coderabbit_review_url: reviewUrl } as QueueItemResponse;
+      it('returns completed analysis with changes_suggested sub_state when review state is review_changes_suggested', () => {
+        const item = makeItem({
+          status: QueueStatus.resolved,
+          resolution: Resolution.ReviewCompleted,
+          coderabbitReview: { htmlUrl: reviewUrl, state: CodeRabbitCommentType.review_changes_suggested },
+        });
 
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
         expect(result).toStrictEqual({
           state: 'review_completed',
-          linkUrl: reviewUrl,
-          subState: 'review_changes_suggested',
+          link_url: reviewUrl,
+          sub_state: 'review_changes_suggested',
+          source_badge: null,
         });
       });
 
-      it('returns completed analysis without subState when review state is null', () => {
-        const item = { ...reviewedItem, coderabbit_review_state: null, coderabbit_review_url: reviewUrl } as QueueItemResponse;
+      it('returns completed analysis without sub_state and null link when no review is recorded', () => {
+        const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.ReviewCompleted });
 
-        const result = deriveActivityStatus(item);
-
-        expect(result).toStrictEqual({
-          state: 'review_completed',
-          linkUrl: reviewUrl,
-        });
-      });
-
-      it('returns completed analysis without subState when review state is undefined', () => {
-        const item = { ...reviewedItem, coderabbit_review_url: reviewUrl } as QueueItemResponse;
-
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
         expect(result).toStrictEqual({
           state: 'review_completed',
-          linkUrl: reviewUrl,
-        });
-      });
-
-      it('returns completed analysis with undefined link when review URL is null', () => {
-        const item = { ...reviewedItem, coderabbit_review_state: 'review_approved', coderabbit_review_url: null } as QueueItemResponse;
-
-        const result = deriveActivityStatus(item);
-
-        expect(result).toStrictEqual({
-          state: 'review_completed',
-          linkUrl: undefined,
-          subState: 'review_approved',
+          link_url: null,
+          source_badge: null,
         });
       });
     });
 
-    it('returns failed state with undefined link for failed resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'failed' });
+    it('returns failed state with null link for failed resolution', () => {
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.Failed });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'failed', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'failed', link_url: null, source_badge: null });
     });
 
-    it('returns pr_merged state with undefined link for pr_merged resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'pr_merged' });
+    it('returns pr_merged state with null link for pr_merged resolution', () => {
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.PrMerged });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'pr_merged', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'pr_merged', link_url: null, source_badge: null });
     });
 
-    it('returns pr_closed state with undefined link for pr_closed_without_merge resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'pr_closed_without_merge' });
+    it('returns pr_closed state with null link for pr_closed_without_merge resolution', () => {
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.PrClosedWithoutMerge });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'pr_closed', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'pr_closed', link_url: null, source_badge: null });
     });
 
     it('returns skipped state with source comment URL for skipped resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'skipped', source_comment_url: sourceCommentUrl });
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.Skipped, source_comment_url: sourceCommentUrl });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'skipped', linkUrl: sourceCommentUrl });
-    });
-
-    it('returns skipped state with undefined link when source_comment_url is absent for skipped resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'skipped', source_comment_url: undefined });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({ state: 'skipped', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'skipped', link_url: sourceCommentUrl, source_badge: null });
     });
 
     it('returns stale_comment state with source comment URL for stale_comment resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'stale_comment', source_comment_url: sourceCommentUrl });
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.StaleComment, source_comment_url: sourceCommentUrl });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'stale_comment', linkUrl: sourceCommentUrl });
+      expect(result).toStrictEqual({ state: 'stale_comment', link_url: sourceCommentUrl, source_badge: null });
     });
 
     it('returns permanently_refused state with source comment URL for permanently_refused resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'permanently_refused', source_comment_url: sourceCommentUrl });
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.PermanentlyRefused, source_comment_url: sourceCommentUrl });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'permanently_refused', linkUrl: sourceCommentUrl });
+      expect(result).toStrictEqual({ state: 'permanently_refused', link_url: sourceCommentUrl, source_badge: null });
     });
 
     it('returns excluded state with source comment URL for excluded resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'excluded', source_comment_url: sourceCommentUrl });
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.Excluded, source_comment_url: sourceCommentUrl });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'excluded', linkUrl: sourceCommentUrl });
+      expect(result).toStrictEqual({ state: 'excluded', link_url: sourceCommentUrl, source_badge: null });
     });
 
-    it('returns excluded state with undefined link when source_comment_url is absent for excluded resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'excluded', source_comment_url: undefined });
+    it('returns manual_review state with null link for manual_review resolution', () => {
+      const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.ManualReview });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'excluded', linkUrl: undefined });
-    });
-
-    it('returns manual_review state for manual_review resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'manual_review' });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({ state: 'manual_review', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'manual_review', link_url: null, source_badge: null });
     });
 
     describe('merge override', () => {
-      it('returns pr_merged state when pr_state is merged and resolution is stale_comment', () => {
-        const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'stale_comment', pr_state: 'merged' });
+      it('returns pr_merged state when prState is merged and resolution is stale_comment', () => {
+        const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.StaleComment, prState: PrState.merged });
 
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
-        expect(result).toStrictEqual({ state: 'pr_merged', linkUrl: undefined });
+        expect(result).toStrictEqual({ state: 'pr_merged', link_url: null, source_badge: null });
       });
 
-      it('returns pr_merged state when pr_state is merged and resolution is review_completed', () => {
-        const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'review_completed', pr_state: 'merged' });
+      it('returns pr_merged state when prState is merged and resolution is review_completed', () => {
+        const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.ReviewCompleted, prState: PrState.merged });
 
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
-        expect(result).toStrictEqual({ state: 'pr_merged', linkUrl: undefined });
+        expect(result).toStrictEqual({ state: 'pr_merged', link_url: null, source_badge: null });
       });
 
-      it('returns pr_merged state when pr_state is merged and resolution is permanently_refused', () => {
-        const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'permanently_refused', pr_state: 'merged' });
+      it('does not apply the merge override when prState is open', () => {
+        const item = makeItem({ status: QueueStatus.resolved, resolution: Resolution.ReviewCompleted, prState: PrState.open });
 
-        const result = deriveActivityStatus(item);
+        const result = deriveActivityStatus(item, now);
 
-        expect(result).toStrictEqual({ state: 'pr_merged', linkUrl: undefined });
-      });
-
-      it('does not apply the merge override when pr_state is open', () => {
-        const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'review_completed', pr_state: 'open' });
-
-        const result = deriveActivityStatus(item);
-
-        expect(result).toStrictEqual({ state: 'review_completed', linkUrl: undefined });
+        expect(result).toStrictEqual({ state: 'review_completed', link_url: null, source_badge: null });
       });
     });
 
-    it('returns review_completed state with undefined link when resolution is null (legacy data)', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: null as unknown as QueueItemResponse['resolution'] });
+    it('returns review_completed state with null link when resolution is null (legacy data)', () => {
+      const item = makeItem({ status: QueueStatus.resolved, resolution: null as unknown as Resolution });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'review_completed', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'review_completed', link_url: null, source_badge: null });
     });
 
     it('throws DetailedError for unrecognized resolution', () => {
-      const item = generateQueueItemResponseData({ status: 'resolved', resolution: 'future_resolution' as QueueItemResponse['resolution'] });
+      const item = makeItem({ status: QueueStatus.resolved, resolution: 'future_resolution' as Resolution });
 
-      expect(() => deriveActivityStatus(item)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {
+      expect(() => deriveActivityStatus(item, now)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {
         message: 'Unexpected resolution: "future_resolution"',
         functionName: 'resolvedStatus',
         details: { unexpectedValue: 'future_resolution' },
@@ -219,145 +195,232 @@ describe('deriveActivityStatus', () => {
   });
 
   describe('retriggered status', () => {
-    it('returns awaiting_review state when last_coderabbit_acknowledged_at is null', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: null,
+    it('returns awaiting_review state with a real source_comment_url when no acknowledgement exists', () => {
+      const item = makeItem({
+        status: QueueStatus.retriggered,
+        lastCoderabbitAcknowledgedAt: undefined,
         retrigger_comment_url: retriggerCommentUrl,
-        source_comment_url: undefined,
+        source_comment_url: sourceCommentUrl,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
       });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
       expect(result).toStrictEqual({
         state: 'awaiting_review',
-        linkUrl: retriggerCommentUrl,
+        link_url: sourceCommentUrl,
+        source_badge: { kind: 'rate_limit' },
       });
     });
 
-    it('returns awaiting_review state with undefined link when retrigger_comment_url is null', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: null,
-        retrigger_comment_url: null,
-        source_comment_url: undefined,
-      });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({
-        state: 'awaiting_review',
-        linkUrl: undefined,
-      });
-    });
-
-    it('returns review_in_progress state when last_coderabbit_acknowledged_at is present and no source_comment_url', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: acknowledgedAtIso,
-        source_comment_url: undefined,
+    it('returns review_in_progress state with a real source_comment_url when an acknowledgement exists', () => {
+      const item = makeItem({
+        status: QueueStatus.retriggered,
+        lastCoderabbitAcknowledgedAt: acknowledgedAt,
         retrigger_comment_url: retriggerCommentUrl,
+        source_comment_url: sourceCommentUrl,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_skipped,
       });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
       expect(result).toStrictEqual({
         state: 'review_in_progress',
-        linkUrl: retriggerCommentUrl,
+        link_url: sourceCommentUrl,
+        source_badge: { kind: 'skip' },
       });
     });
 
-    it('returns undefined link when review in progress and retrigger_comment_url is null', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: acknowledgedAtIso,
-        source_comment_url: undefined,
-        retrigger_comment_url: null,
-      });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({
-        state: 'review_in_progress',
-        linkUrl: undefined,
-      });
-    });
-
-    it('review_limited takes priority over review_in_progress when both ack and source_comment_url exist', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: acknowledgedAtIso,
-        source_comment_url: sourceCommentUrl,
-        retrigger_comment_url: retriggerCommentUrl,
-      });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({
-        state: 'review_limited',
-        linkUrl: sourceCommentUrl,
-      });
-    });
-
-    it('returns review_limited state when ack is absent but source_comment_url is present', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: null,
-        source_comment_url: sourceCommentUrl,
-        retrigger_comment_url: retriggerCommentUrl,
-      });
-
-      const result = deriveActivityStatus(item);
-
-      expect(result).toStrictEqual({
-        state: 'review_limited',
-        linkUrl: sourceCommentUrl,
-      });
-    });
-
-    it('returns awaiting_review state when both ack and source_comment_url are absent', () => {
-      const item = generateQueueItemResponseData({
-        status: 'retriggered',
-        last_coderabbit_acknowledged_at: null,
+    it('falls back to retrigger_comment_url when source_comment_url is absent', () => {
+      const item = makeItem({
+        status: QueueStatus.retriggered,
+        lastCoderabbitAcknowledgedAt: undefined,
         retrigger_comment_url: retriggerCommentUrl,
         source_comment_url: undefined,
+        source_comment_id: -getUniqueInt(),
+        sourceCommentType: undefined,
       });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
+
+      expect(result).toStrictEqual({ state: 'awaiting_review', link_url: retriggerCommentUrl, source_badge: { kind: 'head_drift' } });
+    });
+
+    it('returns null link when both source and retrigger URLs are absent', () => {
+      const item = makeItem({
+        status: QueueStatus.retriggered,
+        lastCoderabbitAcknowledgedAt: acknowledgedAt,
+        retrigger_comment_url: undefined,
+        source_comment_url: undefined,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_refused,
+      });
+
+      const result = deriveActivityStatus(item, now);
+
+      expect(result).toStrictEqual({ state: 'review_in_progress', link_url: null, source_badge: { kind: 'refused' } });
+    });
+
+    it('does not attach cooldown_until to a retriggered row', () => {
+      const item = makeItem({
+        status: QueueStatus.retriggered,
+        cooldown_until: future,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+      });
+
+      const result = deriveActivityStatus(item, now);
 
       expect(result).toStrictEqual({
         state: 'awaiting_review',
-        linkUrl: retriggerCommentUrl,
+        link_url: item.source_comment_url,
+        source_badge: { kind: 'rate_limit' },
       });
     });
   });
 
   describe('pending status', () => {
-    it('returns review_limited state when source_comment_url is present', () => {
-      const item = generateQueueItemResponseData({ status: 'pending', source_comment_url: sourceCommentUrl });
+    it('returns pending state with source comment URL for pending item', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_url: sourceCommentUrl,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+      });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
       expect(result).toStrictEqual({
-        state: 'review_limited',
-        linkUrl: sourceCommentUrl,
+        state: 'pending',
+        link_url: sourceCommentUrl,
+        source_badge: { kind: 'rate_limit' },
       });
     });
 
-    it('falls back to pending state when source_comment_url is absent', () => {
-      const item = generateQueueItemResponseData({ status: 'pending', source_comment_url: undefined });
+    it('returns pending state with null link when source_comment_url is absent', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_url: undefined,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_skipped,
+      });
 
-      const result = deriveActivityStatus(item);
+      const result = deriveActivityStatus(item, now);
 
-      expect(result).toStrictEqual({ state: 'pending', linkUrl: undefined });
+      expect(result).toStrictEqual({ state: 'pending', link_url: null, source_badge: { kind: 'skip' } });
+    });
+
+    it('appends cooldown_until when the pending cooldown is still active', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        cooldown_until: future,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+      });
+
+      const result = deriveActivityStatus(item, now);
+
+      expect(result).toStrictEqual({
+        state: 'pending',
+        link_url: item.source_comment_url,
+        source_badge: { kind: 'rate_limit', cooldown_until: future.toISOString() },
+      });
+    });
+
+    it('omits cooldown_until when the pending cooldown has elapsed', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        cooldown_until: past,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+      });
+
+      const result = deriveActivityStatus(item, now);
+
+      expect(result).toStrictEqual({
+        state: 'pending',
+        link_url: item.source_comment_url,
+        source_badge: { kind: 'rate_limit' },
+      });
+    });
+  });
+
+  describe('source badge mapping', () => {
+    it('maps review_refused to refused', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_refused,
+      });
+
+      expect(deriveActivityStatus(item, now).source_badge).toStrictEqual({ kind: 'refused' });
+    });
+
+    it.each([CodeRabbitCommentType.review_approved, CodeRabbitCommentType.review_changes_suggested, CodeRabbitCommentType.unknown])(
+      'maps %s to unknown',
+      (commentType) => {
+        const item = makeItem({
+          status: QueueStatus.pending,
+          source_comment_id: getUniqueInt(),
+          sourceCommentType: commentType,
+        });
+
+        expect(deriveActivityStatus(item, now).source_badge).toStrictEqual({ kind: 'unknown' });
+      },
+    );
+
+    it('maps a positive id with no comment row to comment gone', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: undefined,
+      });
+
+      expect(deriveActivityStatus(item, now).source_badge).toStrictEqual({ kind: 'comment_gone' });
+    });
+
+    it('maps a negative id with no comment row to head drift', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_id: -getUniqueInt(),
+        sourceCommentType: undefined,
+      });
+
+      expect(deriveActivityStatus(item, now).source_badge).toStrictEqual({ kind: 'head_drift' });
+    });
+
+    it('maps a negative id with a comment row to comment gone', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_id: -getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+      });
+
+      expect(deriveActivityStatus(item, now).source_badge).toStrictEqual({ kind: 'comment_gone' });
+    });
+
+    it('throws DetailedError for an unrecognized source comment type', () => {
+      const item = makeItem({
+        status: QueueStatus.pending,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: 'future_type' as CodeRabbitCommentType,
+      });
+
+      expect(() => deriveActivityStatus(item, now)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {
+        message: 'Unexpected source comment type: "future_type"',
+        functionName: 'deriveSourceBadgeKind',
+        details: { unexpectedValue: 'future_type' },
+      });
     });
   });
 
   describe('unexpected status', () => {
     it('throws DetailedError for unrecognized status', () => {
-      const item = generateQueueItemResponseData({ status: 'unexpected_value' as QueueItemResponse['status'] });
+      const item = makeItem({ status: 'unexpected_value' as QueueStatus });
 
-      expect(() => deriveActivityStatus(item)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {
+      expect(() => deriveActivityStatus(item, now)).toThrowDetailedError('UNEXPECTED_SWITCH_VALUE', {
         message: 'Unexpected queue item status: "unexpected_value"',
         functionName: 'deriveActivityStatus',
         details: { unexpectedValue: 'unexpected_value' },

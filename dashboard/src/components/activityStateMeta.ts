@@ -1,4 +1,4 @@
-import { ActivityState } from '../../../src/domain.js';
+import { ActivityState, SourceBadgeKind } from '../../../src/domain.js';
 
 export const STATE_LABEL: Record<ActivityState, string> = {
   [ActivityState.reviewCompleted]: 'CodeRabbit: completed analysis',
@@ -8,12 +8,11 @@ export const STATE_LABEL: Record<ActivityState, string> = {
   [ActivityState.prClosed]: 'Closed',
   [ActivityState.skipped]: 'Skipped',
   [ActivityState.reviewInProgress]: 'CodeRabbit: review in progress',
-  [ActivityState.reviewLimited]: 'CodeRabbit review-limited',
   [ActivityState.awaitingReview]: 'Awaiting CodeRabbit review',
   [ActivityState.staleComment]: 'Stale comment',
   [ActivityState.permanentlyRefused]: 'CodeRabbit refused permanently',
   [ActivityState.excluded]: 'Excluded by ignore rule',
-  [ActivityState.pending]: 'Pending',
+  [ActivityState.pending]: 'Queued',
   [ActivityState.unknown]: 'Unknown',
 };
 
@@ -27,11 +26,19 @@ export const STATE_CLASS: Record<ActivityState, StatusPillClass> = {
   [ActivityState.prClosed]: 'closed',
   [ActivityState.skipped]: 'skipped',
   [ActivityState.reviewInProgress]: 'retriggered',
-  [ActivityState.reviewLimited]: 'retriggered',
   [ActivityState.awaitingReview]: 'retriggered',
   [ActivityState.staleComment]: 'stale',
   [ActivityState.permanentlyRefused]: 'failed',
   [ActivityState.excluded]: 'excluded',
   [ActivityState.pending]: 'pending',
   [ActivityState.unknown]: 'unknown',
+};
+
+export const SOURCE_BADGE_LABEL: Record<SourceBadgeKind, string> = {
+  [SourceBadgeKind.rateLimit]: 'rate limit',
+  [SourceBadgeKind.skip]: 'skip',
+  [SourceBadgeKind.refused]: 'refused',
+  [SourceBadgeKind.headDrift]: 'head drift',
+  [SourceBadgeKind.commentGone]: 'comment gone',
+  [SourceBadgeKind.unknown]: 'unknown',
 };

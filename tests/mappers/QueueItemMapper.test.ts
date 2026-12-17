@@ -1,16 +1,17 @@
 import { CodeRabbitCommentType, PrState, QueueStatus, TriggerSource } from '../../src/domain.js';
 import { buildCommentUrl } from '../../src/github/index.js';
-import { QueueItemMapper } from '../../src/mappers/index.js';
+import { ActivityStatusMapper, QueueItemMapper } from '../../src/mappers/index.js';
 import { createMockQueueItemEnricher, generateEnrichedQueueItemData, generateQueueItemHydrationData, generateReviewRef } from '../helpers/index.js';
 
 import { getUniqueDate, getUniqueInt } from '@couimet/dynamic-testing';
+import { createMockLogger } from '@couimet/logger-contract-testing';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
 describe('QueueItemMapper', () => {
   let mapper: QueueItemMapper;
 
   beforeEach(() => {
-    mapper = new QueueItemMapper(createMockQueueItemEnricher());
+    mapper = new QueueItemMapper(createMockQueueItemEnricher(), new ActivityStatusMapper(createMockLogger()));
   });
 
   describe('mapToQueueItemResponse', () => {
@@ -111,6 +112,31 @@ describe('QueueItemMapper', () => {
 
       expect(result.coderabbit_review_state).toBe('review_approved');
       expect(result.coderabbit_review_url).toBe(reviewUrl);
+    });
+
+    it('maps source_comment_type when present and null when absent', () => {
+      const withType = generateEnrichedQueueItemData({ sourceCommentType: CodeRabbitCommentType.review_limited });
+      const withoutType = generateEnrichedQueueItemData({ sourceCommentType: undefined });
+
+      expect(mapper.mapToQueueItemResponse(withType).source_comment_type).toBe('review_limited');
+      expect(mapper.mapToQueueItemResponse(withoutType).source_comment_type).toBeNull();
+    });
+
+    it('maps the server-derived activity_status', () => {
+      const input = generateEnrichedQueueItemData({
+        status: QueueStatus.pending,
+        source_comment_id: getUniqueInt(),
+        sourceCommentType: CodeRabbitCommentType.review_limited,
+        cooldown_until: undefined,
+      });
+
+      const result = mapper.mapToQueueItemResponse(input);
+
+      expect(result.activity_status).toStrictEqual({
+        state: 'pending',
+        link_url: input.source_comment_url,
+        source_badge: { kind: 'rate_limit' },
+      });
     });
   });
 

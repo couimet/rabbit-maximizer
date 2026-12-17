@@ -1,4 +1,4 @@
-import { STATE_CLASS, STATE_LABEL } from '../../dashboard/src/components/activityStateMeta.js';
+import { SOURCE_BADGE_LABEL, STATE_CLASS, STATE_LABEL } from '../../dashboard/src/components/activityStateMeta.js';
 
 import { describe, expect, it } from '@jest/globals';
 
@@ -12,12 +12,11 @@ describe('activityStateMeta', () => {
       pr_closed: 'Closed',
       skipped: 'Skipped',
       review_in_progress: 'CodeRabbit: review in progress',
-      review_limited: 'CodeRabbit review-limited',
       excluded: 'Excluded by ignore rule',
       awaiting_review: 'Awaiting CodeRabbit review',
       stale_comment: 'Stale comment',
       permanently_refused: 'CodeRabbit refused permanently',
-      pending: 'Pending',
+      pending: 'Queued',
       unknown: 'Unknown',
     });
   });
@@ -31,12 +30,22 @@ describe('activityStateMeta', () => {
       pr_closed: 'closed',
       skipped: 'skipped',
       review_in_progress: 'retriggered',
-      review_limited: 'retriggered',
       excluded: 'excluded',
       awaiting_review: 'retriggered',
       stale_comment: 'stale',
       permanently_refused: 'failed',
       pending: 'pending',
+      unknown: 'unknown',
+    });
+  });
+
+  it('freezes the source badge labels', () => {
+    expect(SOURCE_BADGE_LABEL).toStrictEqual({
+      rate_limit: 'rate limit',
+      skip: 'skip',
+      refused: 'refused',
+      head_drift: 'head drift',
+      comment_gone: 'comment gone',
       unknown: 'unknown',
     });
   });

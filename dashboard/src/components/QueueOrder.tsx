@@ -1,30 +1,15 @@
 import type { QueueItemResponse } from '../../../src/types/index.js';
 import { formatRelativeTime } from '../../../src/utils/index.js';
-import { safeDeriveActivityStatus } from '../activityState.js';
 import { moveQueueItems, moveToTop, retriggerNow } from '../api.js';
 import { prUrl, repoUrl } from '../githubUrl.js';
 
-import { ConfirmDialog, formatElapsed, STATE_CLASS, STATE_LABEL } from './index.js';
+import { ConfirmDialog, formatElapsed, StatusCell } from './index.js';
 
 import './QueueOrder.css';
 import { useEffect, useRef, useState } from 'react';
 
 const RELATIVE_TIME_REFRESH_MS = 60_000;
 const TOAST_DISMISS_MS = 8000;
-
-const renderQueueOrderStatus = (item: QueueItemResponse) => {
-  const { state, linkUrl } = safeDeriveActivityStatus(item);
-  const label = STATE_LABEL[state];
-  const className = `status-pill ${STATE_CLASS[state]}`;
-  if (linkUrl) {
-    return (
-      <a href={linkUrl} className={className} target="_blank" rel="noopener noreferrer">
-        {label}
-      </a>
-    );
-  }
-  return <span className={className}>{label}</span>;
-};
 
 const QueueOrder = ({
   items,
@@ -256,7 +241,7 @@ const QueueOrder = ({
                       </a>{' '}
                       by {item.author_login}
                     </td>
-                    <td>{index === 0 ? renderQueueOrderStatus(item) : <span className="queue-order-carrots">{'🥕'.repeat(index)}</span>}</td>
+                    <td>{index === 0 ? <StatusCell status={item.activity_status} /> : <span className="queue-order-carrots">{'🥕'.repeat(index)}</span>}</td>
                     <td className="col-actions">
                       <button
                         className="btn-retrigger"

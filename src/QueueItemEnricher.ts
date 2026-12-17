@@ -1,4 +1,4 @@
-import type { PullRequestRepository } from './db/index.js';
+import type { CoderabbitCommentRepository, PullRequestRepository } from './db/index.js';
 import type { CoderabbitReviewVerdict, EnrichedQueueItem, QueueItem } from './types/index.js';
 import { isReviewVerdictState } from './utils/index.js';
 import { type PrState } from './domain.js';
@@ -16,6 +16,7 @@ const EMPTY_ENRICHMENT = {
   coderabbitReview: undefined,
   retriggerCount: 0,
   reviewCount: 0,
+  sourceCommentType: undefined,
 };
 
 @injectable()
@@ -23,12 +24,17 @@ export class QueueItemEnricher {
   /* c8 ignore start — decorator emit branches */
   constructor(
     @inject(TYPES.PullRequestRepository) private readonly pullRequests: PullRequestRepository,
+    @inject(TYPES.CoderabbitCommentRepository) private readonly coderabbitComments: CoderabbitCommentRepository,
     @inject(TYPES.Logger) private readonly log: Logger,
   ) {}
   /* c8 ignore stop */
 
   async enrich(items: QueueItem[]): Promise<EnrichedQueueItem[]> {
     if (items.length === 0) return items as EnrichedQueueItem[];
+
+    const commentIds = [...new Set(items.map((item) => item.source_comment_id))];
+    const sourceCommentTypes = await this.coderabbitComments.findTypesByCommentIds(commentIds);
+    const sourceCommentTypeFor = (item: QueueItem) => sourceCommentTypes.get(item.source_comment_id);
 
     const nullIdCount = items.reduce((count, item) => count + (item.pull_request_id == null ? 1 : 0), 0);
 
@@ -43,7 +49,7 @@ export class QueueItemEnricher {
 
     if (validIds.length === 0) {
       this.log.debug({ fn: 'QueueItemEnricher.enrich', itemCount: items.length }, 'All items have null pull_request_id; enrichment skipped entirely');
-      return items.map((item) => ({ ...item, ...EMPTY_ENRICHMENT }));
+      return items.map((item) => ({ ...item, ...EMPTY_ENRICHMENT, sourceCommentType: sourceCommentTypeFor(item) }));
     }
 
     const {
@@ -67,7 +73,7 @@ export class QueueItemEnricher {
     return items.map((item) => {
       const pid = item.pull_request_id;
       if (pid == null) {
-        return { ...item, ...EMPTY_ENRICHMENT };
+        return { ...item, ...EMPTY_ENRICHMENT, sourceCommentType: sourceCommentTypeFor(item) };
       }
       const prState = prStateMap.get(pid) as PrState | undefined;
       const ackValue = ackMap.get(pid) ?? undefined;
@@ -78,7 +84,16 @@ export class QueueItemEnricher {
       const reviewCount = reviewCountMap.get(pid) ?? 0;
       const coderabbitReview: CoderabbitReviewVerdict | undefined =
         reviewUrl != null && isReviewVerdictState(reviewState) ? { htmlUrl: reviewUrl, state: reviewState } : undefined;
-      return { ...item, prState, lastCoderabbitAcknowledgedAt: ackValue, authorLogin, coderabbitReview, retriggerCount, reviewCount };
+      return {
+        ...item,
+        prState,
+        lastCoderabbitAcknowledgedAt: ackValue,
+        authorLogin,
+        coderabbitReview,
+        retriggerCount,
+        reviewCount,
+        sourceCommentType: sourceCommentTypeFor(item),
+      };
     });
   }
 }

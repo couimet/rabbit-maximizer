@@ -1,4 +1,4 @@
-import { PrState } from '../../src/domain.js';
+import { CodeRabbitCommentType, PrState } from '../../src/domain.js';
 import type { EnrichedQueueItem } from '../../src/types/index.js';
 
 import { generateQueueItemHydrationData } from './QueueItemTestSupport.js';
@@ -14,6 +14,7 @@ export const generateEnrichedQueueItemData = (overrides?: Partial<EnrichedQueueI
     authorLogin: getUniqueString({ prefix: 'author-' }),
     retriggerCount: getUniqueInt(),
     reviewCount: getUniqueInt(),
+    sourceCommentType: getRandomEnumValue(CodeRabbitCommentType),
     ...overrides,
   };
 };

@@ -26,6 +26,7 @@ export { Resolution } from './Resolution.js';
 export { ReviewDetectionMethod } from './ReviewDetectionMethod.js';
 export { SchedulerStatus } from './SchedulerStatus.js';
 export { SkipReason } from './SkipReason.js';
+export { SourceBadgeKind } from './SourceBadgeKind.js';
 export { StartupPhase } from './StartupPhase.js';
 export { TickGuardReason } from './TickGuardReason.js';
 export { TriggerSource } from './TriggerSource.js';
